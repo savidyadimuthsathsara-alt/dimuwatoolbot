@@ -92,6 +92,7 @@ Bot එක pair වෙලා නැත්තම්, terminal එකට යන්
 5. Phone එකේ WhatsApp → **Settings → Linked Devices → Link a device → Link with phone number instead** → code එක දාන්න.
 6. Pair වුණාම dashboard එකේ කොළ පාටින් **"✅ Bot Connected: 0740325746"** කියලා පේනවා (තත්පර 15කින් auto-refresh වෙනවා).
 
+> Pairing method එක පරණ DIMUWA MINI BOT එකේ එකමයි (Baileys 7.0.0-rc14, `Browsers.ubuntu("Chrome")` web browser, QR event එක ආවාට පස්සේ code එක request කරන විදිහ) — Android browser එක පාවිච්චි කරන්නේ නැහැ.
 > Code එක විනාඩි කීපයකින් expire වෙනවා — එහෙම වුණොත් ආපහු **"Pair Code ගන්න"** ඔබලා අලුත් code එකක් ගන්න.
 > QR එකෙන් pair කරන්න ඕන නම් ඒකත් Pair Bot card එකේම පහළ පේනවා — WhatsApp එකෙන් scan කරන්න.
 > ⚠️ Bot එක already pair වෙලා තියෙනවා නම් code එකක් එන්නේ නැහැ — ආපහු pair කරන්න ඕන නම් `session` folder එක delete කරලා bot එක restart කරන්න.

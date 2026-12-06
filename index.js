@@ -20,11 +20,12 @@ const {
   useMultiFileAuthState,
   DisconnectReason,
   Browsers,
-  fetchLatestBaileysVersion,
+  fetchLatestWaWebVersion,
   generateWAMessageFromContent,
   downloadMediaMessage,
   proto,
 } = require('@whiskeysockets/baileys');
+const NodeCache = require('node-cache'); // same as DIMUWA MINI BOT (msgRetryCounterCache)
 const pino = require('pino');
 const http = require('http');
 const qrcode = require('qrcode-terminal');
@@ -152,6 +153,28 @@ let lastPairingCodeAt = null; // when the pairing code was generated (ms epoch)
 let lastPairingNumber = null; // number the last pairing code was generated for
 let QRCodeLib = null;
 try { QRCodeLib = require('qrcode'); } catch (e) { /* optional — dashboard shows status text if missing */ }
+// --- Message cache + retry cache (same as DIMUWA MINI BOT) ---
+const messageCache = new Map();
+const msgRetryCounterCache = new NodeCache();
+const MAX_MESSAGE_CACHE = 500;
+const CACHE_TTL = 10 * 60 * 1000;
+function cacheKey(k) { if (!k || !k.id) return null; return `${k.remoteJid}_${k.id}`; }
+function cacheMessage(msg) {
+  if (!msg || !msg.key || !msg.message) return;
+  const k = cacheKey(msg.key);
+  if (!k) return;
+  messageCache.set(k, { message: msg, savedAt: Date.now() });
+  if (messageCache.size > MAX_MESSAGE_CACHE) {
+    const f = messageCache.keys().next().value;
+    if (f) messageCache.delete(f);
+  }
+}
+function getCachedMessage(k) {
+  if (!k) return null;
+  const item = messageCache.get(cacheKey(k));
+  if (item && Date.now() - item.savedAt <= CACHE_TTL) return item.message;
+  return null;
+}
 
 const STATUSES = ['Pending Payment', 'Paid', 'Processing', 'Delivered'];
 function getOrder(id) { return ordersStore.orders.find((o) => o.id === String(id || '').toUpperCase()); }
@@ -1217,7 +1240,7 @@ function startDashboard() {
       if (url.pathname === '/api/status') {
         let qrDataUrl = null;
         if (!botConnected && lastQrString && QRCodeLib) {
-          try { qrDataUrl = await QRCodeLib.toDataURL(lastQrString, { width: 460, margin: 1 }); } catch (e) { /* status text fallback */ }
+          try { qrDataUrl = await QRCodeLib.toDataURL(lastQrString, { margin: 2, width: 500 }); } catch (e) { /* status text fallback */ }
         }
         return sendJson(res, 200, {
           connected: botConnected, botNumber: CONFIG.BOT_NUMBER, businessName: CONFIG.BUSINESS_NAME,
@@ -1238,24 +1261,41 @@ function startDashboard() {
         if (globalSock.authState && globalSock.authState.creds && globalSock.authState.creds.registered) {
           return sendJson(res, 409, { registered: true, error: 'Bot එක already pair වෙලා තියෙනවා. Connect වෙන්න ටිකක් ඉන්න — ආපහු pair කරන්න ඕන නම් session folder එක delete කරලා bot එක restart කරන්න.' });
         }
-        try {
-          const code = await Promise.race([
-            globalSock.requestPairingCode(pairNum),
-            new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 25000)),
-          ]);
-          lastPairingCode = code; lastPairingCodeAt = Date.now(); lastPairingNumber = pairNum;
-          console.log(`🔑 Pairing code (dashboard) for ${pairNum}: ${code}`);
-          return sendJson(res, 200, { code, number: pairNum });
-        } catch (e) {
-          const msg = String((e && e.message) || e);
-          console.error('Dashboard pairing code failed:', msg);
-          const friendly = msg === 'timeout'
-            ? 'Pairing code එක ගන්න වෙලා ගියා (timeout) — bot එක restart වෙලාද බලලා ආපහු try කරන්න.'
-            : /connection closed|not open|stream/i.test(msg)
-              ? 'WhatsApp connection එක තාම ready නැහැ — ටිකක් ඉඳලා ආපහු try කරන්න.'
-              : 'Pairing code එක ගන්න බැරි වුණා: ' + msg;
-          return sendJson(res, 500, { error: friendly });
+        // OLD BOT METHOD (DIMUWA MINI BOT /get-pairing-code): set the pending phone,
+        // the code is requested inside connection.update on the QR event, then poll
+        // for the result (15 × 1s) — never call requestPairingCode directly here.
+        globalSock.__pendingPairingPhone = pairNum;
+        globalSock.__pairingCodeResult = null;
+        globalSock.__pairingError = null;
+        const result = await new Promise((resolve) => {
+          let attempts = 0;
+          const interval = setInterval(() => {
+            attempts++;
+            if (globalSock.__pairingCodeResult) {
+              clearInterval(interval);
+              resolve({ code: globalSock.__pairingCodeResult });
+            } else if (globalSock.__pairingError) {
+              clearInterval(interval);
+              resolve({ error: globalSock.__pairingError });
+            } else if (attempts >= 15) {
+              clearInterval(interval);
+              resolve({ timeout: true });
+            }
+          }, 1000);
+        });
+        if (result.code) {
+          console.log(`🔑 Pairing code (dashboard) for ${pairNum}: ${result.code}`);
+          return sendJson(res, 200, { code: result.code, number: pairNum });
         }
+        if (result.timeout) {
+          return sendJson(res, 408, { error: 'Pairing code එක ගන්න වෙලා ගියා (timeout) — bot එක restart වෙලාද බලලා ආපහු try කරන්න.' });
+        }
+        const msg = String(result.error || '');
+        console.error('Dashboard pairing code failed:', msg);
+        const friendly = /connection closed|not open|stream/i.test(msg)
+          ? 'WhatsApp connection එක තාම ready නැහැ — ටිකක් ඉඳලා ආපහු try කරන්න.'
+          : 'Pairing code එක ගන්න බැරි වුණා: ' + msg;
+        return sendJson(res, 400, { error: friendly });
       }
       if (url.pathname === '/api/orders') {
         return sendJson(res, 200, { orders: ordersStore.orders.slice().reverse() });
@@ -1350,25 +1390,35 @@ function parseIncoming(m) {
 
 async function startBot() {
   const { state, saveCreds } = await useMultiFileAuthState(path.join(__dirname, 'session'));
-  let version;
-  try { ({ version } = await fetchLatestBaileysVersion()); } catch (e) { version = undefined; }
+  // Same version source + fallback as DIMUWA MINI BOT (fetchLatestWaWebVersion)
+  const { version } = await fetchLatestWaWebVersion().catch(() => ({ version: [2, 3000, 1038544855] }));
+  // Same socket options as DIMUWA MINI BOT — do not change (pairing depends on these)
   const sock = makeWASocket({
     version,
     auth: state,
-    logger: pino({ level: 'silent' }),
-    browser: Browsers.ubuntu('Chrome'),
+    browser: Browsers.ubuntu('Chrome'), // Supported Baileys browser preset (web — NOT Android)
     printQRInTerminal: false,
+    logger: pino({ level: 'silent' }),
+    markOnlineOnConnect: false,
+    syncFullHistory: false,
+    msgRetryCounterCache,
+    connectTimeoutMs: 60000,
+    defaultQueryTimeoutMs: 60000,
+    keepAliveIntervalMs: 25000,
+    retryRequestDelayMs: 2000,
+    getMessage: async (k) => {
+      const cached = getCachedMessage(k);
+      return cached?.message || cached || undefined;
+    },
   });
 
+  // Pairing code — OLD BOT METHOD (DIMUWA MINI BOT): do NOT call requestPairingCode
+  // directly. Set a pending phone; the code is requested inside connection.update
+  // when the QR event arrives (socket ready). Dashboard /api/pair uses the same path.
   if (CONFIG.PAIR_NUMBER && !sock.authState.creds.registered) {
-    setTimeout(async () => {
-      try {
-        const pairNum = (CONFIG.PAIR_NUMBER || CONFIG.BOT_NUMBER).replace(/[^0-9]/g, '');
-        const code = await sock.requestPairingCode(pairNum);
-        lastPairingCode = code; lastPairingCodeAt = Date.now(); lastPairingNumber = pairNum; // shown on the dashboard too
-        console.log(`\n🔑 Pairing code for ${pairNum}: ${code}\nWhatsApp > Linked Devices > Link with phone number instead\n`);
-      } catch (e) { console.error('Pairing code failed:', e.message); }
-    }, 3000);
+    sock.__pendingPairingPhone = (CONFIG.PAIR_NUMBER || CONFIG.BOT_NUMBER).replace(/[^0-9]/g, '');
+    sock.__pairingCodeResult = null;
+    sock.__pairingError = null;
   }
 
   globalSock = sock;
@@ -1379,9 +1429,28 @@ async function startBot() {
     setTimeout(() => runSchedulers(globalSock), 60000);
   }
   sock.ev.on('creds.update', saveCreds);
-  sock.ev.on('connection.update', (update) => {
+  sock.ev.on('connection.update', async (update) => {
     const { connection, lastDisconnect, qr } = update;
-    if (qr) lastQrString = qr; // dashboard shows this QR as an image
+    if (qr) {
+      lastQrString = qr; // dashboard shows this QR as an image
+      sock.__qrReady = true;
+      // OLD BOT METHOD: request the pairing code HERE, when the QR event arrives
+      // (socket is ready for pairing) — never directly on a timer/button click.
+      if (sock.__pendingPairingPhone) {
+        const targetPhone = sock.__pendingPairingPhone;
+        sock.__pendingPairingPhone = null;
+        try {
+          const raw = await sock.requestPairingCode(targetPhone);
+          const code = raw.replace(/[^A-Za-z0-9]/g, '').match(/.{1,4}/g).join('-');
+          sock.__pairingCodeResult = code;
+          lastPairingCode = code; lastPairingCodeAt = Date.now(); lastPairingNumber = targetPhone; // shown on the dashboard too
+          console.log(`\n🔑 Pairing code for ${targetPhone}: ${code}\nWhatsApp > Linked Devices > Link with phone number instead\n`);
+        } catch (e) {
+          sock.__pairingError = e.message;
+          console.error('Pairing code failed:', e.message);
+        }
+      }
+    }
     if (qr && !CONFIG.PAIR_NUMBER) { console.log('\n📷 Scan this QR with the BOT number WhatsApp (Linked Devices):'); qrcode.generate(qr, { small: true }); }
     if (connection === 'open') {
       botConnected = true; lastQrString = null; lastPairingCode = null; lastPairingCodeAt = null; lastPairingNumber = null;
@@ -1404,6 +1473,7 @@ async function startBot() {
     for (const m of messages) {
       try {
         if (!m.message) continue;
+        cacheMessage(m); // for getMessage (same as DIMUWA MINI BOT)
         const jid = m.key.remoteJid;
         if (!jid || jid.endsWith('@g.us') || jid === 'status@broadcast') continue;
         const incoming = parseIncoming(m);
