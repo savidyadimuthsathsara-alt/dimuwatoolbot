@@ -62,15 +62,15 @@ const CONFIG = {
   DASHBOARD_PASSWORD: 'CHANGE_ME', // ⚠️ change this before using the dashboard
   PAIR_NUMBER: process.env.PAIR_NUMBER || '', // set to BOT_NUMBER for pairing code, empty = QR
   SESSION_TIMEOUT_MS: 30 * 60 * 1000,
-  PAGE_SIZE: 10, // rows per list page (WhatsApp list limit)
   // 🔘 USE_BUTTONS — buttons WhatsApp එකේ පේන්නේ නැති නිසා (2026-12-06 live test: phone එකේ menu පේන්නේ නැහැ,
   // WhatsApp Web එකේ "This message couldn't load") default එක false. false නම් හැම menu එකම plain numbered TEXT
   // විදිහට යනවා, customer අංකය type කරලා එවනවා. true කළොත් පරණ interactive buttons විදිහ.
   USE_BUTTONS: false,
   // 📋 USE_LISTS — WhatsApp list message ("Options" බටන් එක, Dimuth ගේ screenshot එකේ වගේ).
-  // true නම් menu ටික list message එකක් විදිහට යනවා: customer "Options" ඔබලා list එකෙන් තෝරනවා.
-  // WhatsApp list එකකට rows 10කට වඩා දාන්න බැහැ — rows 10ට වැඩි ලොකු list (Products 21, All 49)
-  // කලින් වගේම numbered TEXT විදිහට යනවා. List එක phone එකේ පේන්නේ නැත්තම් false කරන්න (text menu).
+  // ⚠️ Phone එකේ list එක පේන්නේ නැති වෙන්න පුළුවන් (2026-12-06 test: PC/Web එකේ පේනවා, Android phone එකේ පේන්නේ නැහැ).
+  // ඒ නිසා දැන් හැම menu එකකම මුලින්ම numbered TEXT menu එක යනවා (හැම phone එකකම පේනවා),
+  // ඊට පස්සේ bonus එකක් විදිහට list එකත් යනවා (rows 10ට අඩු නම් විතරයි — WhatsApp list limit එක).
+  // Messages දෙකක් එන එක (duplication) ඕන නැත්තම් false කරන්න — එතකොට text menu එක විතරයි යන්නේ.
   USE_LISTS: true,
 
   // 💳 PAYMENT DETAILS — filled by Dimuth (2026-12-06).
@@ -334,9 +334,7 @@ const T = {
     price: 'මිල', delivery: 'Delivery', warranty: 'Warranty', total: 'Total එක',
     order: 'Order කරන්න', back: 'ආපහු', menu: 'Menu',
     backRow: 'කලින් Menu එකට යන්න', menuRow: 'ප්‍රධාන Menu එකට යන්න',
-    next: 'ඊළඟ පිටුව ➡️', prev: '⬅️ කලින් පිටුව',
     done: 'Done ✅',
-    pageInfo: (a, b) => `පිටුව ${a}/${b}`,
     typeNumber: '👉 අංකය හරි නම හරි type කරලා එවන්න. උදා: *1* හරි *Netflix* හරි\n↩️ ආපහු *0* · 🏠 Menu *menu* · ⏸️ Bot නවත්තන්න *off*',
     askName: '👤 Order එක සඳහා ඔබේ *නම* එවන්න:',
     askDetails: '📝 දැන් අවශ්‍ය *විස්තර* එවන්න (උදා: account link එක / username එක / email එක):',
@@ -386,9 +384,7 @@ const T = {
     price: 'Price', delivery: 'Delivery', warranty: 'Warranty', total: 'Total',
     order: 'Order', back: 'Back', menu: 'Menu',
     backRow: 'Return to Previous Menu', menuRow: 'Return to Main Menu',
-    next: 'Next page ➡️', prev: '⬅️ Previous page',
     done: 'Done ✅',
-    pageInfo: (a, b) => `Page ${a}/${b}`,
     typeNumber: '👉 Type the number or the name. e.g. *1* or *Netflix*\n↩️ *0* = back · 🏠 *menu* = main menu · ⏸️ *off* = pause bot',
     askName: '👤 Please send your *name* for the order:',
     askDetails: '📝 Now send the needed *details* (e.g. account link / username / email):',
@@ -493,7 +489,7 @@ async function sendText(sock, jid, msg) {
 // any failure so the caller falls back to the plain text menu.
 async function sendLogo(sock, jid, caption) {
   try {
-    await sock.sendMessage(jid, { image: Buffer.from(LOGO_B64, 'base64'), caption });
+    await sock.sendMessage(jid, { image: Buffer.from(LOGO_B64, 'base64'), caption: trunc(caption || '', 1000) });
     return true;
   } catch (e) { console.error('logo send fail, text menu only:', e.message); return false; }
 }
@@ -572,67 +568,41 @@ async function trySendListMessage(sock, jid, s, { text, buttonText, sections, fa
 }
 
 // sections: [{title, rows:[{id, title, description}]}] — sent as single_select list
-async function sendList(sock, jid, s, { text, buttonText, sections, fallbackText }) {
-  const x = t(s);
-  // List-message mode (default): "Options" button list when rows fit WhatsApp's 10-row cap.
-  if (CONFIG.USE_LISTS && await trySendListMessage(sock, jid, s, { text, buttonText, sections, fallbackText })) return;
-  // Text-menu mode (default): plain numbered text only — always renders on every WhatsApp client.
-  if (!CONFIG.USE_BUTTONS) return sendText(sock, jid, fallbackText || text);
-  try {
-    const buttons = [{
-      name: 'single_select',
-      buttonParamsJson: JSON.stringify({
-        title: trunc(buttonText || x.selectBtn, 20),
-        sections: sections.map((sec) => ({
-          title: sec.title || '',
-          rows: sec.rows.map((r) => ({ title: trunc(r.title, 24), description: trunc(r.description || '', 72), id: r.id })),
-        })),
-      }),
-    }];
-    await sendNativeFlow(sock, jid, text, CONFIG.BUSINESS_NAME, buttons);
-    return;
-  } catch (e) { console.error('native list fail, trying legacy:', e.message); }
-  try {
-    await sock.sendMessage(jid, {
-      text,
-      buttonText: trunc(buttonText || x.selectBtn, 20),
-      sections: sections.map((sec) => ({
-        title: sec.title || '',
-        rows: sec.rows.map((r) => ({ title: trunc(r.title, 24), description: trunc(r.description || '', 72), rowId: r.id })),
-      })),
-    });
-    return;
-  } catch (e) { console.error('legacy list fail, text fallback:', e.message); }
-  await sendText(sock, jid, fallbackText || text);
+// TEXT FIRST, LIST SECOND (2026-12-06 phone test): legacy listMessage renders on WhatsApp Web
+// but NOT on Dimuth's Android phone. So the numbered TEXT menu ALWAYS goes first (visible on
+// every client), then the list message follows as a bonus for clients that render it.
+async function sendList(sock, jid, s, { text, buttonText, sections, fallbackText, withLogo }) {
+  // Logo + menu in ONE message (Dimuth 2026-12-06): first menu of a session goes
+  // as logo image with the full menu text as caption — no separate logo message.
+  let sent = false;
+  if (withLogo && !s.logoSent) {
+    s.logoSent = true;
+    sent = await sendLogo(sock, jid, fallbackText || text);
+  }
+  if (!sent) await sendText(sock, jid, fallbackText || text);
+  if (CONFIG.USE_LISTS) {
+    try { await trySendListMessage(sock, jid, s, { text, buttonText, sections, fallbackText }); }
+    catch (e) { /* text menu already sent — ignore list failure */ }
+  }
 }
 
 // buttons: [{id, label}] max 3 quick-reply buttons
-async function sendButtons(sock, jid, s, { text, buttons, fallbackText }) {
+// TEXT FIRST, LIST SECOND: numbered text menu always first, then quick-reply buttons
+// as rows behind an "Options" list button (bonus for clients that render lists).
+async function sendButtons(sock, jid, s, { text, buttons, fallbackText, withLogo }) {
   const x = t(s);
-  // List-message mode: quick-reply buttons become rows behind an "Options" button.
+  // Logo + menu in ONE message (Dimuth 2026-12-06): see sendList.
+  let sent = false;
+  if (withLogo && !s.logoSent) {
+    s.logoSent = true;
+    sent = await sendLogo(sock, jid, fallbackText || text);
+  }
+  if (!sent) await sendText(sock, jid, fallbackText || text);
   if (CONFIG.USE_LISTS) {
     const sections = [{ title: 'Menu', rows: buttons.map((b) => ({ id: b.id, title: b.label, description: '' })) }];
-    if (await trySendListMessage(sock, jid, s, { text, buttonText: x.selectBtn, sections, fallbackText })) return;
+    try { await trySendListMessage(sock, jid, s, { text, buttonText: x.selectBtn, sections, fallbackText }); }
+    catch (e) { /* text menu already sent — ignore list failure */ }
   }
-  // Text-menu mode (default): plain numbered text only — always renders on every WhatsApp client.
-  if (!CONFIG.USE_BUTTONS) return sendText(sock, jid, fallbackText || text);
-  try {
-    const nf = buttons.slice(0, 3).map((b) => ({
-      name: 'quick_reply',
-      buttonParamsJson: JSON.stringify({ display_text: trunc(b.label, 20), id: b.id }),
-    }));
-    await sendNativeFlow(sock, jid, text, CONFIG.BUSINESS_NAME, nf);
-    return;
-  } catch (e) { console.error('native buttons fail, trying legacy:', e.message); }
-  try {
-    await sock.sendMessage(jid, {
-      text,
-      buttons: buttons.slice(0, 3).map((b) => ({ buttonId: b.id, buttonText: { displayText: trunc(b.label, 20) }, type: 1 })),
-      headerType: 1,
-    });
-    return;
-  } catch (e) { console.error('legacy buttons fail, text fallback:', e.message); }
-  await sendText(sock, jid, fallbackText || text);
 }
 
 // Build numbered body text + listMap so typed numbers always work as fallback.
@@ -653,12 +623,9 @@ async function showLanguageChoice(sock, jid, s) {
   const text = `✨ *${CONFIG.BUSINESS_NAME}* ✨\n👑 _${CONFIG.TAGLINE}_\n${DIV}\n🙏 ආයුබෝවන්! / Welcome!\n🌐 Website: ${CONFIG.WEBSITE_URL}\n${DIV}\n🌍 *භාෂාව තෝරන්න / Choose your language:*`;
   const fallback = text + '\n\n' + buttons.map((b, i) => `${i + 1}. ${b.label}`).join('\n') +
     '\n👉 අංකය හරි වචනය හරි එවන්න (උදා: 1 හරි සිංහල හරි). / Type the number or word (e.g. 1 or English).';
-  // Logo once per session, at the very start (same as website welcome).
-  if (!s.logoSent) {
-    s.logoSent = true;
-    await sendLogo(sock, jid, `*${CONFIG.BUSINESS_NAME}*\n_${CONFIG.TAGLINE}_`);
-  }
-  await sendButtons(sock, jid, s, { text, buttons, fallbackText: fallback });
+  // Logo + welcome in ONE message: logo image with the full welcome/language
+  // text as caption (withLogo), then the Options list bonus as before.
+  await sendButtons(sock, jid, s, { text, buttons, fallbackText: fallback, withLogo: true });
 }
 
 // SECOND step after language: new order vs report a problem.
@@ -707,16 +674,13 @@ function matchProductName(raw) {
 async function showEntryIntentChoice(sock, jid, s) {
   s.step = 'intentChoice'; s.view = null; s.entryIntent = true;
   s.listMap = ['intent:new', 'intent:report'];
-  if (!s.logoSent) {
-    s.logoSent = true;
-    await sendLogo(sock, jid, `*${CONFIG.BUSINESS_NAME}*\n_${CONFIG.TAGLINE}_`);
-  }
   const text = `✨ *${CONFIG.BUSINESS_NAME}* ✨\n👑 _${CONFIG.TAGLINE}_\n${DIV}\n🙏 ආයුබෝවන්! / Welcome!\n🌐 Website: ${CONFIG.WEBSITE_URL}\n${DIV}\n✨ *ඔබට අවශ්‍ය දේ තෝරන්න / What would you like to do?*\n\n1. 🛍️ අලුත් Order එකක් දාන්න / Place a new order\n2. 📨 පැමිණිල්ලක් (ප්‍රශ්නයක්) Report කරන්න / Report a problem\n${DIV}\n👉 අංකය හරි වචනය හරි type කරලා එවන්න. උදා: *1* හරි *order* හරි\n👉 Type the number or word. e.g. *1* or *order*`;
   const buttons = [
     { id: 'intent:new', label: 'අලුත් Order එකක් දාන්න' },
     { id: 'intent:report', label: 'පැමිණිල්ලක් Report කරන්න' },
   ];
-  await sendButtons(sock, jid, s, { text, buttons, fallbackText: text });
+  // Logo + welcome in ONE message (withLogo): logo image, caption = welcome + intent choice.
+  await sendButtons(sock, jid, s, { text, buttons, fallbackText: text, withLogo: true });
 }
 // First message was a product name → poster + items (price/delivery/warranty) straight away.
 // Language defaults to Sinhala; customer can switch later via *menu* → language tab.
@@ -759,16 +723,12 @@ async function showMainMenu(sock, jid, s) {
   ];
   s.listMap = entries.map((e) => e.id);
   const body = withWebsite(numberedText(x.welcome, entries.map((e) => e.label), x.typeNumber));
-  // Logo once per session (first contact / menu start): image first, then menu.
-  // If the image send fails, the text menu below still goes out (fallback).
-  if (!s.logoSent) {
-    s.logoSent = true;
-    await sendLogo(sock, jid, `*${CONFIG.BUSINESS_NAME}*\n_${CONFIG.TAGLINE}_`);
-  }
+  // Logo + menu in ONE message (withLogo): logo image with menu as caption on
+  // first contact; if the image send fails, the text menu still goes out.
   await sendList(sock, jid, s, {
     text: body, buttonText: x.selectBtn,
     sections: [{ title: 'Menu', rows: entries.map((e) => ({ id: e.id, title: e.label, description: '' })) }],
-    fallbackText: body,
+    fallbackText: body, withLogo: true,
   });
 }
 
