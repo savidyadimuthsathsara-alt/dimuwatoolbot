@@ -66,10 +66,11 @@ const CONFIG = {
   // WhatsApp Web එකේ "This message couldn't load") default එක false. false නම් හැම menu එකම plain numbered TEXT
   // විදිහට යනවා, customer අංකය type කරලා එවනවා. true කළොත් පරණ interactive buttons විදිහ.
   USE_BUTTONS: false,
-  // 📋 USE_LISTS — WhatsApp list message ("Options" බටන් එක, Dimuth ගේ screenshot එකේ වගේ).
-  // ⚠️ Phone එකේ list එක පේන්නේ නැති වෙන්න පුළුවන් (2026-12-06 test: PC/Web එකේ පේනවා, Android phone එකේ පේන්නේ නැහැ).
-  // ඒ නිසා දැන් හැම menu එකකම මුලින්ම numbered TEXT menu එක යනවා (හැම phone එකකම පේනවා),
-  // ඊට පස්සේ bonus එකක් විදිහට list එකත් යනවා (rows 10ට අඩු නම් විතරයි — WhatsApp list limit එක).
+  // 📋 USE_LISTS — WhatsApp "Options" බටන් එක (Dimuth ගේ screenshot එකේ වගේ list එක).
+  // දැන් මුලින්ම native-flow single_select එක යවනවා (phone එකේ පේන්න ඕන විදිහ),
+  // ඒක fail වුණොත් legacy listMessage එක (PC/Web එකේ පේනවා).
+  // ⚠️ කොහොම වුණත් හැම menu එකකම මුලින්ම numbered TEXT menu එක යනවා (හැම phone එකකම පේනවා),
+  // ඊට පස්සේ bonus එකක් විදිහට Options list එකත් යනවා (rows 10ට අඩු නම් විතරයි — WhatsApp list limit එක).
   // Messages දෙකක් එන එක (duplication) ඕන නැත්තම් false කරන්න — එතකොට text menu එක විතරයි යන්නේ.
   USE_LISTS: true,
 
@@ -334,6 +335,7 @@ const T = {
     price: 'මිල', delivery: 'Delivery', warranty: 'Warranty', total: 'Total එක',
     order: 'Order කරන්න', back: 'ආපහු', menu: 'Menu',
     backRow: 'කලින් Menu එකට යන්න', menuRow: 'ප්‍රධාන Menu එකට යන්න',
+    botOff: '⏸️ Bot off කරන්න', offRow: 'Bot එක off කරන්න',
     done: 'Done ✅',
     typeNumber: '👉 අංකය හරි නම හරි type කරලා එවන්න. උදා: *1* හරි *Netflix* හරි\n↩️ ආපහු *0* · 🏠 Menu *menu* · ⏸️ Bot නවත්තන්න *off*',
     askName: '👤 Order එක සඳහා ඔබේ *නම* එවන්න:',
@@ -384,6 +386,7 @@ const T = {
     price: 'Price', delivery: 'Delivery', warranty: 'Warranty', total: 'Total',
     order: 'Order', back: 'Back', menu: 'Menu',
     backRow: 'Return to Previous Menu', menuRow: 'Return to Main Menu',
+    botOff: '⏸️ Turn off bot', offRow: 'Turn off the bot',
     done: 'Done ✅',
     typeNumber: '👉 Type the number or the name. e.g. *1* or *Netflix*\n↩️ *0* = back · 🏠 *menu* = main menu · ⏸️ *off* = pause bot',
     askName: '👤 Please send your *name* for the order:',
@@ -521,13 +524,16 @@ async function sendNativeFlow(sock, jid, text, footer, buttons) {
 }
 
 // ---------- WhatsApp list message ("Options" button) ----------
-// Legacy listMessage format (NOT native-flow — that didn't render in the 2026-12-06 live test).
-// WhatsApp caps a list message at 10 rows total, so bigger lists stay numbered TEXT (all-at-once).
+// Native-flow single_select first (Dimuth's screenshot-bot style — renders on phone),
+// legacy listMessage as second try (renders on Web). Native-flow quick-reply BUTTONS
+// didn't render in the 2026-12-06 live test, but single_select is a different flow.
+// WhatsApp caps a list at 10 rows total, so bigger lists stay numbered TEXT (all-at-once).
 const LIST_MAX_ROWS = 10;
 function listRowTitle(x, r) {
   // Screenshot-style navigation rows in the list ("Return to Previous/Main Menu")
   if (r.id === 'back') return x.backRow;
   if (r.id === 'menu') return x.menuRow;
+  if (r.id === 'bot:off') return x.offRow;
   return r.title;
 }
 function chunkSections(sections) {
@@ -540,12 +546,57 @@ function chunkSections(sections) {
   }
   return out;
 }
-// Returns true if the list message was sent. Body text = numbered fallback text,
+// Native-flow "single_select" interactive message — the "Options" button style from
+// Dimuth's screenshot bot (2026-12-06). The legacy listMessage below renders on
+// WhatsApp Web but NOT on Dimuth's Android phone, so single_select is tried FIRST.
+// Body text = numbered fallback text, so options are visible even if the UI fails.
+// Selection comes back as interactiveResponseMessage.nativeFlowResponseMessage
+// with paramsJson {"id":"<rowId>"} — handled in parseIncoming.
+// Proto structure verified against Baileys 7.0.0-rc14 (generate + encode/decode round-trip).
+async function trySendNativeSelect(sock, jid, s, { text, buttonText, sections, fallbackText }) {
+  const x = t(s);
+  const buttonParamsJson = JSON.stringify({
+    title: trunc(buttonText || x.selectBtn, 20),
+    sections: chunkSections(sections).map((sec) => ({
+      title: trunc(sec.title || '', 24),
+      rows: sec.rows.map((r) => ({
+        id: r.id,
+        title: trunc(listRowTitle(x, r), 24),
+        description: trunc(r.description || '', 72),
+      })),
+    })),
+  });
+  const msg = generateWAMessageFromContent(jid, {
+    viewOnceMessage: {
+      message: {
+        interactiveMessage: proto.Message.InteractiveMessage.create({
+          header: proto.Message.InteractiveMessage.Header.create({ title: CONFIG.BUSINESS_NAME, hasMediaAttachment: false }),
+          body: proto.Message.InteractiveMessage.Body.create({ text: trunc(fallbackText || text, 1024) }),
+          footer: proto.Message.InteractiveMessage.Footer.create({ text: CONFIG.BUSINESS_NAME }),
+          nativeFlowMessage: proto.Message.InteractiveMessage.NativeFlowMessage.create({
+            buttons: [{ name: 'single_select', buttonParamsJson }],
+            messageParamsJson: '',
+          }),
+        }),
+      },
+    },
+  }, { userJid: sock.user && sock.user.id });
+  await sock.relayMessage(jid, msg.message, { messageId: msg.key.id });
+  return true;
+}
+
+// Returns true if a list-style message was sent. Body text = numbered fallback text,
 // so the customer still sees the options (and can type numbers) even if the button UI fails.
+// Order: 1) native-flow single_select ("Options" button — phone), 2) legacy listMessage (Web).
+// The numbered TEXT menu is always sent before this by sendList/sendButtons (TEXT FIRST),
+// so the customer is never left without a visible menu.
 async function trySendListMessage(sock, jid, s, { text, buttonText, sections, fallbackText }) {
   const x = t(s);
   const totalRows = sections.reduce((n, sec) => n + (sec.rows || []).length, 0);
   if (!totalRows || totalRows > LIST_MAX_ROWS) return false;
+  try {
+    return await trySendNativeSelect(sock, jid, s, { text, buttonText, sections, fallbackText });
+  } catch (e) { console.error('native single_select fail, trying legacy list:', e.message); }
   try {
     // NOTE: Baileys 7.0.0-rc14 dropped the {text, buttonText, sections} shorthand —
     // build the proto ListMessage directly and relay it (same pattern as sendNativeFlow).
@@ -568,9 +619,10 @@ async function trySendListMessage(sock, jid, s, { text, buttonText, sections, fa
 }
 
 // sections: [{title, rows:[{id, title, description}]}] — sent as single_select list
-// TEXT FIRST, LIST SECOND (2026-12-06 phone test): legacy listMessage renders on WhatsApp Web
-// but NOT on Dimuth's Android phone. So the numbered TEXT menu ALWAYS goes first (visible on
-// every client), then the list message follows as a bonus for clients that render it.
+// TEXT FIRST, LIST SECOND (2026-12-06 phone test): the legacy listMessage rendered on
+// WhatsApp Web but NOT on Dimuth's Android phone. So the numbered TEXT menu ALWAYS goes
+// first (visible on every client), then the Options list follows as a bonus — now as
+// native-flow single_select first (phone), legacy listMessage second (Web).
 async function sendList(sock, jid, s, { text, buttonText, sections, fallbackText, withLogo }) {
   // Logo + menu in ONE message (Dimuth 2026-12-06): first menu of a session goes
   // as logo image with the full menu text as caption — no separate logo message.
@@ -635,6 +687,7 @@ async function showIntentChoice(sock, jid, s) {
   const buttons = [
     { id: 'intent:new', label: x.newOrder },
     { id: 'intent:report', label: x.reportOrder },
+    { id: 'bot:off', label: x.botOff },
   ];
   s.listMap = buttons.map((b) => b.id);
   const fallback = numberedText(x.intentTitle, buttons.map((b) => b.label), x.typeNumber);
@@ -673,11 +726,12 @@ function matchProductName(raw) {
 // Language is not chosen yet — after intent is picked, language choice comes next (pendingIntent).
 async function showEntryIntentChoice(sock, jid, s) {
   s.step = 'intentChoice'; s.view = null; s.entryIntent = true;
-  s.listMap = ['intent:new', 'intent:report'];
-  const text = `✨ *${CONFIG.BUSINESS_NAME}* ✨\n👑 _${CONFIG.TAGLINE}_\n${DIV}\n🙏 ආයුබෝවන්! / Welcome!\n🌐 Website: ${CONFIG.WEBSITE_URL}\n${DIV}\n✨ *ඔබට අවශ්‍ය දේ තෝරන්න / What would you like to do?*\n\n1. 🛍️ අලුත් Order එකක් දාන්න / Place a new order\n2. 📨 පැමිණිල්ලක් (ප්‍රශ්නයක්) Report කරන්න / Report a problem\n${DIV}\n👉 අංකය හරි වචනය හරි type කරලා එවන්න. උදා: *1* හරි *order* හරි\n👉 Type the number or word. e.g. *1* or *order*`;
+  s.listMap = ['intent:new', 'intent:report', 'bot:off'];
+  const text = `✨ *${CONFIG.BUSINESS_NAME}* ✨\n👑 _${CONFIG.TAGLINE}_\n${DIV}\n🙏 ආයුබෝවන්! / Welcome!\n🌐 Website: ${CONFIG.WEBSITE_URL}\n${DIV}\n✨ *ඔබට අවශ්‍ය දේ තෝරන්න / What would you like to do?*\n\n1. 🛍️ අලුත් Order එකක් දාන්න / Place a new order\n2. 📨 පැමිණිල්ලක් (ප්‍රශ්නයක්) Report කරන්න / Report a problem\n3. ⏸️ Bot off කරන්න / Turn off bot\n${DIV}\n👉 අංකය හරි වචනය හරි type කරලා එවන්න. උදා: *1* හරි *order* හරි\n👉 Type the number or word. e.g. *1* or *order*`;
   const buttons = [
     { id: 'intent:new', label: 'අලුත් Order එකක් දාන්න' },
     { id: 'intent:report', label: 'පැමිණිල්ලක් Report කරන්න' },
+    { id: 'bot:off', label: 'Bot off කරන්න' },
   ];
   // Logo + welcome in ONE message (withLogo): logo image, caption = welcome + intent choice.
   await sendButtons(sock, jid, s, { text, buttons, fallbackText: text, withLogo: true });
@@ -720,6 +774,7 @@ async function showMainMenu(sock, jid, s) {
     { id: 'tab:track', label: x.tabTrack },
     { id: 'tab:contact', label: x.tabContact },
     { id: 'tab:lang', label: x.tabLang },
+    { id: 'bot:off', label: x.botOff },
   ];
   s.listMap = entries.map((e) => e.id);
   const body = withWebsite(numberedText(x.welcome, entries.map((e) => e.label), x.typeNumber));
@@ -811,6 +866,7 @@ async function showPackages(sock, jid, s, product, group) {
   }));
   rows.push({ id: 'pkgdone', title: x.done, description: '' });
   rows.push({ id: 'back', title: x.back, description: '' });
+  rows.push({ id: 'bot:off', title: x.botOff, description: '' });
   const cartTotal = s.cart.reduce((a, c) => a + (c.price || 0), 0);
   const body = numberedText(x.packagesTitle(group),
     pkgs.map((pk) => `${s.cart.some((c) => c.key === keyOf(pk)) ? '✅ ' : ''}${pk.name} — LKR ${fmt(pk.price)}${pk.delivery ? ' (' + pk.delivery + ')' : ''}`),
@@ -832,8 +888,8 @@ async function showItemDetail(sock, jid, s, product, item) {
   const sold = isSold(product.id + '::' + item.name, item.sold);
   if (sold) msg += `\n\n${x.soldOut}`;
   const buttons = sold
-    ? [{ id: 'back', label: x.back }, { id: 'menu', label: x.menu }]
-    : [{ id: 'order', label: x.order }, { id: 'back', label: x.back }, { id: 'menu', label: x.menu }];
+    ? [{ id: 'back', label: x.back }, { id: 'menu', label: x.menu }, { id: 'bot:off', label: x.botOff }]
+    : [{ id: 'order', label: x.order }, { id: 'back', label: x.back }, { id: 'menu', label: x.menu }, { id: 'bot:off', label: x.botOff }];
   s.listMap = buttons.map((b) => b.id);
   const fallback = msg + '\n\n' + buttons.map((b, i) => `${i + 1}. ${b.label}`).join('\n') + '\n' + x.typeNumber;
   await sendPoster(sock, jid, product.id, (product.items || []).indexOf(item), `*${nameOf(s, item)}* — LKR ${fmt(item.price)}`);
@@ -846,7 +902,7 @@ async function showConfirm(sock, jid, s) {
   const total = s.selected.reduce((a, l) => a + (l.price || 0), 0);
   const list = s.selected.map((l) => `• ${l.name} — LKR ${fmt(l.price)}`).join('\n');
   const msg = x.selected(list, fmt(total)) + `\n\n⚠️ ${s.lang === 'si' ? NOTICE.si : NOTICE.en}`;
-  const buttons = [{ id: 'order', label: x.order }, { id: 'back', label: x.back }, { id: 'menu', label: x.menu }];
+  const buttons = [{ id: 'order', label: x.order }, { id: 'back', label: x.back }, { id: 'menu', label: x.menu }, { id: 'bot:off', label: x.botOff }];
   s.listMap = buttons.map((b) => b.id);
   const fallback = msg + '\n\n' + buttons.map((b, i) => `${i + 1}. ${b.label}`).join('\n') + '\n' + x.typeNumber;
   await sendButtons(sock, jid, s, { text: msg, buttons, fallbackText: fallback });
@@ -859,7 +915,7 @@ async function showPayment(sock, jid, s, senderNumber) {
   const rec = createOrderRecord(s, senderNumber || jid.split('@')[0], 'bot');
   const lines = o.lines.map((l) => `• ${l.name} — LKR ${fmt(l.price)}`).join('\n');
   const msg = withWebsite(`${x.summaryTitle}\n${DIV}\n${rec ? x.orderIdLine(rec.id) + '\n' : ''}👤 ${o.name}\n📦 *Items:*\n${lines}\n💰 *${x.total}: LKR ${fmt(o.total)}*\n⚠️ ${s.lang === 'si' ? NOTICE.si : NOTICE.en}\n${DIV}\n${CONFIG.PAYMENT_DETAILS}\n${DIV}\n${x.payNow}`);
-  const buttons = [{ id: 'paid', label: x.paid }, { id: 'contactseller', label: x.contactSeller }, { id: 'menu', label: x.menu }];
+  const buttons = [{ id: 'paid', label: x.paid }, { id: 'contactseller', label: x.contactSeller }, { id: 'menu', label: x.menu }, { id: 'bot:off', label: x.botOff }];
   s.listMap = buttons.map((b) => b.id);
   const fallback = msg + '\n\n' + buttons.map((b, i) => `${i + 1}. ${b.label}`).join('\n') + '\n' + x.typeNumber;
   await sendButtons(sock, jid, s, { text: msg, buttons, fallbackText: fallback });
@@ -898,17 +954,29 @@ async function finishReport(sock, jid, s, senderNumber, rawMsg) {
   await notifyTeam(sock, ownerMsg);
   if (hasShot) await forwardToTeam(sock, rawMsg);
   s.report = null; s.step = 'main'; s.view = null;
-  const buttons = [{ id: 'menu', label: x.menu }, { id: 'tab:contact', label: x.contactSeller }];
+  const buttons = [{ id: 'menu', label: x.menu }, { id: 'tab:contact', label: x.contactSeller }, { id: 'bot:off', label: x.botOff }];
   s.listMap = buttons.map((b) => b.id);
   const doneText = withWebsite(x.reportDone);
   const fallback = doneText + '\n\n' + buttons.map((b, i) => `${i + 1}. ${b.label}`).join('\n') + '\n' + x.typeNumber;
   await sendButtons(sock, jid, s, { text: doneText, buttons, fallbackText: fallback });
 }
 
+// Customer chose "Bot off කරන්න" (menu number / list row / typed "off"):
+// pause this chat for PAUSE_HOURS and send the pause notice once.
+// Customer "start" resumes immediately; otherwise auto-resume after PAUSE_HOURS.
+async function doPause(sock, jid, s) {
+  const x = t(s);
+  pauseChat(jid, CONFIG.PAUSE_HOURS);
+  const pauseMsg = s.langChosen ? x.pauseNotice(CONFIG.PAUSE_HOURS)
+    : T.si.pauseNotice(CONFIG.PAUSE_HOURS) + '\n\n' + T.en.pauseNotice(CONFIG.PAUSE_HOURS);
+  return sendText(sock, jid, pauseMsg);
+}
+
 // ---------- action router (buttons, lists and typed numbers all land here) ----------
 async function route(sock, jid, s, id, senderNumber) {
   const x = t(s);
   if (!id) return s.langChosen ? showMainMenu(sock, jid, s) : showLanguageChoice(sock, jid, s);
+  if (id === 'bot:off') return doPause(sock, jid, s); // ⏸️ numbered/list "Bot off කරන්න" option
   if (id === 'menu') { s.cart = []; return s.langChosen ? showMainMenu(sock, jid, s) : showLanguageChoice(sock, jid, s); }
   if (id === 'lang:si' || id === 'lang:en') {
     s.lang = id === 'lang:en' ? 'en' : 'si'; s.langChosen = true;
@@ -1080,6 +1148,7 @@ function labelsForId(s, id) {
     'paid': ['paid', 'ගෙව්වා', 'ගෙවලා'],
     'contactseller': ['contact', 'seller', 'contact seller', 'කතා කරන්න'],
     'pkgdone': ['done', 'ඉවරයි', 'හරි'],
+    'bot:off': ['off', 'stop', 'bot off', 'ඕෆ්', 'නවත්තන්න', 'bot නවත්තන්න', 'bot off කරන්න', T.si.botOff, T.en.botOff, T.si.offRow, T.en.offRow],
   };
   return map[id] || [];
 }
@@ -1302,10 +1371,7 @@ async function handleMessage(sock, jid, incoming, senderNumber) {
       return; // silent while paused — no menus, no auto replies
     }
   } else if (['off', 'stop', 'bot off', 'ඕෆ්', 'bot off කරන්න'].includes(lower)) {
-    pauseChat(jid, CONFIG.PAUSE_HOURS);
-    const pauseMsg = s.langChosen ? x.pauseNotice(CONFIG.PAUSE_HOURS)
-      : T.si.pauseNotice(CONFIG.PAUSE_HOURS) + '\n\n' + T.en.pauseNotice(CONFIG.PAUSE_HOURS);
-    return sendText(sock, jid, pauseMsg);
+    return doPause(sock, jid, s);
   }
 
   // ---- button / list taps (interactive responses) ----
@@ -1734,8 +1800,10 @@ function parseIncoming(m) {
   }
   if (msg.interactiveResponseMessage && msg.interactiveResponseMessage.nativeFlowResponseMessage) {
     try {
+      // single_select selection → paramsJson {"id":"<rowId>"} (fallbacks for client variants)
       const params = JSON.parse(msg.interactiveResponseMessage.nativeFlowResponseMessage.paramsJson || '{}');
-      if (params.id) buttonId = params.id;
+      const selId = params.id || params.selectedId || params.rowId || params.selectedRowId;
+      if (selId) buttonId = selId;
     } catch (e) { /* ignore */ }
   }
   if (!text && msg.imageMessage && msg.imageMessage.caption) text = msg.imageMessage.caption;
