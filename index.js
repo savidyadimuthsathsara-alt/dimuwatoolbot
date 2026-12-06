@@ -36,7 +36,10 @@ const CONFIG = {
   TAGLINE: 'Your Premium Tool Partner', // website tagline
   // LOGO: real DIMUWA circular logo embedded below as LOGO_B64 (no logo.png file needed)
   OWNER_NUMBER: '94740325746', // order notifications go here (Dimuth, 0740325746)
-  BOT_NUMBER: '94788472941', // bot runs on this WhatsApp number (0788472941) — pairing info only
+  // 🤖 BOT_NUMBER — Bot එක දාන්න ඕන WhatsApp number එක මෙතන දාන්න (0740325746 හරි 0788472941 හරි).
+  // Dimuth ගේ තීරණය (2026-12-06): bot එක 0740325746 එකට විතරයි — "අනිකට එපා".
+  // Pair කරන්න ඕන මේ number එකේ phone එකෙන් (QR scan / pairing code).
+  BOT_NUMBER: '94740325746', // bot runs ONLY on this WhatsApp number (0740325746)
   CONTACT_NUMBERS: '0740325746 / 0788472941',
   WEBSITE: 'https://dimuwatool.lovable.app',
   WEBSITE_URL: 'https://dimuwatool.lovable.app', // appended to every main message
@@ -124,6 +127,10 @@ function isIgnored(senderNumber) {
   const cfgList = (CONFIG.IGNORED_NUMBERS || []).map(normalizeNumber);
   return cfgList.includes(n) || ignoredNumbers.includes(n);
 }
+// Same-number case: bot runs on the owner's own number (0740325746).
+// Then owner notifications go to his self-chat, and owner commands are typed
+// from his own phone (fromMe messages in the self-chat — handled in messages.upsert).
+const BOT_IS_OWNER = normalizeNumber(CONFIG.BOT_NUMBER) === normalizeNumber(CONFIG.OWNER_NUMBER);
 let ordersStore = (_db.orders && Array.isArray(_db.orders.orders)) ? _db.orders : { nextId: 1001, orders: [] };
 let reportsStore = (_db.reports && Array.isArray(_db.reports.reports)) ? _db.reports : { reports: [] };
 let stockStore = (_db.stock && typeof _db.stock === 'object') ? _db.stock : JSON.parse(JSON.stringify(EMBEDDED_STOCK));
@@ -174,16 +181,17 @@ function parseDurationDays(name) {
   return null;
 }
 async function notifyTeam(sock, text) {
-  const nums = [CONFIG.OWNER_NUMBER, ...(CONFIG.TEAM_NUMBERS || [])];
+  // When BOT_NUMBER == OWNER_NUMBER this sends to the owner's self-chat (own JID) — intended.
+  const nums = [...new Set([CONFIG.OWNER_NUMBER, ...(CONFIG.TEAM_NUMBERS || [])].map(normalizeNumber).filter(Boolean))];
   for (const n of nums) {
-    try { await sock.sendMessage(String(n).replace(/[^0-9]/g, '') + '@s.whatsapp.net', { text }); }
+    try { await sock.sendMessage(n + '@s.whatsapp.net', { text }); }
     catch (e) { console.error('team notify fail', n, e.message); }
   }
 }
 async function forwardToTeam(sock, rawMsg) {
-  const nums = [CONFIG.OWNER_NUMBER, ...(CONFIG.TEAM_NUMBERS || [])];
+  const nums = [...new Set([CONFIG.OWNER_NUMBER, ...(CONFIG.TEAM_NUMBERS || [])].map(normalizeNumber).filter(Boolean))];
   for (const n of nums) {
-    try { await sock.sendMessage(String(n).replace(/[^0-9]/g, '') + '@s.whatsapp.net', { forward: rawMsg }); }
+    try { await sock.sendMessage(n + '@s.whatsapp.net', { forward: rawMsg }); }
     catch (e) { console.error('team forward fail', n, e.message); }
   }
 }
@@ -1322,9 +1330,10 @@ async function startBot() {
   if (CONFIG.PAIR_NUMBER && !sock.authState.creds.registered) {
     setTimeout(async () => {
       try {
-        const code = await sock.requestPairingCode(CONFIG.PAIR_NUMBER.replace(/[^0-9]/g, ''));
+        const pairNum = (CONFIG.PAIR_NUMBER || CONFIG.BOT_NUMBER).replace(/[^0-9]/g, '');
+        const code = await sock.requestPairingCode(pairNum);
         lastPairingCode = code; // shown on the dashboard too
-        console.log(`\n🔑 Pairing code for ${CONFIG.PAIR_NUMBER}: ${code}\nWhatsApp > Linked Devices > Link with phone number instead\n`);
+        console.log(`\n🔑 Pairing code for ${pairNum}: ${code}\nWhatsApp > Linked Devices > Link with phone number instead\n`);
       } catch (e) { console.error('Pairing code failed:', e.message); }
     }, 3000);
   }
@@ -1341,7 +1350,14 @@ async function startBot() {
     const { connection, lastDisconnect, qr } = update;
     if (qr) lastQrString = qr; // dashboard shows this QR as an image
     if (qr && !CONFIG.PAIR_NUMBER) { console.log('\n📷 Scan this QR with the BOT number WhatsApp (Linked Devices):'); qrcode.generate(qr, { small: true }); }
-    if (connection === 'open') { botConnected = true; lastQrString = null; lastPairingCode = null; console.log(`✅ ${CONFIG.BOT_NAME} connected on ${CONFIG.BOT_NUMBER}`); }
+    if (connection === 'open') {
+      botConnected = true; lastQrString = null; lastPairingCode = null;
+      const pairedNum = sock.user && sock.user.id ? normalizeNumber(sock.user.id.split(':')[0].split('@')[0]) : '';
+      console.log(`✅ ${CONFIG.BOT_NAME} connected on ${pairedNum || CONFIG.BOT_NUMBER}`);
+      if (pairedNum && pairedNum !== normalizeNumber(CONFIG.BOT_NUMBER)) {
+        console.warn(`⚠️ WARNING: Paired WhatsApp number (${pairedNum}) != CONFIG.BOT_NUMBER (${normalizeNumber(CONFIG.BOT_NUMBER)}). Bot එක වැඩ කරන්නේ paired number එකේ — CONFIG එකේ BOT_NUMBER එක හරිද බලන්න.`);
+      }
+    }
     if (connection === 'close') botConnected = false;
     if (connection === 'close') {
       const code = lastDisconnect && lastDisconnect.error && lastDisconnect.error.output && lastDisconnect.error.output.statusCode;
@@ -1354,11 +1370,23 @@ async function startBot() {
     if (type !== 'notify') return;
     for (const m of messages) {
       try {
-        if (!m.message || m.key.fromMe) continue;
+        if (!m.message) continue;
         const jid = m.key.remoteJid;
         if (!jid || jid.endsWith('@g.us') || jid === 'status@broadcast') continue;
         const incoming = parseIncoming(m);
         if (!incoming.text && !incoming.buttonId && !incoming.hasImage && !incoming.hasAudio) continue;
+        if (m.key.fromMe) {
+          // Same-number case (bot on owner's own number): owner commands typed from
+          // his phone arrive as fromMe. Accept "." commands ONLY in his self-chat
+          // (chat with his own number) so replies never leak into a customer chat.
+          // All other fromMe messages (his normal replies, bot's own sends) are ignored.
+          if (!BOT_IS_OWNER) continue;
+          const chatNumber = normalizeNumber((m.key.remoteJidAlt || jid).split('@')[0]);
+          const txt = (incoming.text || '').trim();
+          if (chatNumber !== normalizeNumber(CONFIG.BOT_NUMBER) || !txt.startsWith('.')) continue;
+          await handleMessage(sock, jid, incoming, CONFIG.OWNER_NUMBER);
+          continue;
+        }
         const senderNumber = (m.key.remoteJidAlt || jid).split('@')[0]; // phone number even for LID chats
         await handleMessage(sock, jid, incoming, senderNumber);
       } catch (e) { console.error('message handler error:', e.message); }

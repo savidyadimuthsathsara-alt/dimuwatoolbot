@@ -15,16 +15,17 @@
 
 ## Numbers
 
-- **Bot number:** 0788472941 (customers chat කරන්නේ මේකට, pair කරන්නේ මේ number එකෙන්)
-- **Order notifications:** 0740325746 (ඔයාට)
+- **Bot number:** 0740325746 විතරයි (customers chat කරන්නේ මේකටමයි, pair කරන්නේත් මේ number එකෙන්මයි) — 0788472941 එකට bot එක දාන්නේ නැහැ
+- **Order notifications:** 0740325746 එකටම (ඔයාගේ "Message yourself" self-chat එකට එනවා — bot එකයි owner එකයි එකම number එක නිසා)
+- Number එක වෙනස් කරන්න ඕන වුණොත්: `index.js` උඩම `CONFIG.BOT_NUMBER` එක වෙනස් කරන්න
 
 ## Run කරන විදිහ
 
 1. Files 2 panel එකට upload කරන්න.
 2. Terminal එකේ: `npm install`
 3. `npm start`
-4. **Pair කරන්න:** Terminal එකේ QR එකක් එනවා → 0788472941 WhatsApp එකෙන් **Linked Devices → Link a device** → QR scan කරන්න.
-   - Pairing code ඕන නම්: `PAIR_NUMBER=94788472941 npm start` → code එක WhatsApp එකේ "Link with phone number instead" එකෙන් දාන්න.
+4. **Pair කරන්න:** Terminal එකේ QR එකක් එනවා → 0740325746 WhatsApp එකෙන් **Linked Devices → Link a device** → QR scan කරන්න.
+   - Pairing code ඕන නම්: `PAIR_NUMBER=94740325746 npm start` → code එක WhatsApp එකේ "Link with phone number instead" එකෙන් දාන්න.
 5. "✅ DIMUWA PREMIUM TOOL SERVICE connected" ආවම හරි.
 
 ## CONFIG තියෙන්නේ කොහෙද? (index.js උඩම)
@@ -40,7 +41,7 @@
 ඔයාගේ personal සහ පවුලේ අයගේ chats වලට bot එක reply කරන්නේ නැති වෙන්න ඕන නම්, ඒ numbers off කරන්න පුළුවන්. විදි දෙකක් තියෙනවා:
 
 1. **Code එකෙන්:** `CONFIG.IGNORED_NUMBERS` එකට number එක දාන්න (94xxxxxxxxx format එකෙන්). Bot එක restart කළාම වැඩ.
-2. **WhatsApp එකෙන්ම (code වෙනස් නොකර):** ඔයාගේ 0740325746 එකෙන් bot එකට මේ commands එවන්න:
+2. **WhatsApp එකෙන්ම (code වෙනස් නොකර):** ඔයාගේම phone එකේ "Message yourself" self-chat එකේ මේ commands type කරන්න:
    - `.off 0771234567` — ඒ number එකට bot එක OFF (කිසිම reply එකක් යන්නේ නැහැ)
    - `.on 0771234567` — ආපහු ON කරන්න
    - `.offlist` — OFF කරපු numbers list එක බලන්න
@@ -61,7 +62,9 @@ hi / menu → භාෂාව [සිංහල | English]
 
 - Website එකෙන් එන "ORDER:" messages වලට කෙලින්ම ස්තූතියි + payment details යනවා.
 - හැම order එකකටම ID එකක් තියෙනවා (උදා: `DMW-1001`) — Track Order එකෙන් status බලන්න පුළුවන්.
-- ඔයාගේ commands (0740325746 එකෙන්): `.ping` `.status` `.orders` `.paid DMW-xxxx` `.processing DMW-xxxx` `.delivered DMW-xxxx` `.sold <item නම>` `.off <number>` `.on <number>` `.offlist`
+- ඔයාගේ commands: bot එක ඔයාගේම number එකේ (0740325746) නිසා, commands දාන්නේ ඔයාගේම phone එකෙන් **"Message yourself" self-chat එකේ** type කරලා: `.ping` `.status` `.orders` `.paid DMW-xxxx` `.processing DMW-xxxx` `.delivered DMW-xxxx` `.sold <item නම>` `.off <number>` `.on <number>` `.offlist` (customer chat එකක command එකක් type කළොත් වැඩ කරන්නේ නැහැ — customer ට පේන්නේ නැති වෙන්න)
+- ⚠️ **Website එක:** bot එක දැන් 0740325746 එකේ නිසා, website එකේ order button එකත් **0740325746** එකටම යන්න ඕන (`orderWa` setting එක 0740325746 කරන්න — website HTML එකේ වෙනම වෙනස් කරන්න ඕන දෙයක්)
+- ⚠️ මේක ඔයාගේ personal number එක නිසා, පවුලේ අයගේ / personal chats වලට bot එක reply නොකරන්න ඒ numbers `.off` කරන්න (යට බලන්න)
 ## 🖥️ Dashboard (index.html — අලුත් එක)
 
 - **Open කරන්න:** browser එකේ `http://<server IP>:3000` ගිහින්, password එක දාන්න (`CONFIG.DASHBOARD_PASSWORD` — ⚠️ "CHANGE_ME" එකෙන් වෙනස් කරන්න).
@@ -81,7 +84,7 @@ hi / menu → භාෂාව [සිංහල | English]
 1. **Files upload කරන්න:** Railway project එකට files 3ම දාන්න — `index.js`, `package.json`, `index.html`.
 2. **Start command:** `node index.js` (package.json එකේ `"start": "node index.js"` තියෙනවා — Railway ඒක auto ගන්නවා; ඕන නම් Settings එකෙන් Start Command එක විදිහටත් දාන්න පුළුවන්).
 3. **Live link එක ගන්න:** Railway → ඔයාගේ service එක → **Settings → Networking → Generate Domain** ඔබන්න. එතකොට `xxx.up.railway.app` වගේ live link එකක් හම්බෙනවා — **dashboard එක open වෙන්නේ ඒ link එකෙන්**. Password එක: `CHANGE_ME` (index.js එකේ `CONFIG.DASHBOARD_PASSWORD` එකෙන් ඔයාගේ එකකට වෙනස් කරන්න).
-4. **Pair කරන්න:** Live link එකෙන් dashboard එක open කළාම QR එක / pairing code එක එතනම පේනවා — 0788472941 WhatsApp එකෙන් **Linked Devices → Link a device** කරලා pair කරන්න. Dashboard එකෙන්ම orders, reports ඔක්කොම බලන්න පුළුවන්.
+4. **Pair කරන්න:** Live link එකෙන් dashboard එක open කළාම QR එක / pairing code එක එතනම පේනවා — 0740325746 WhatsApp එකෙන් **Linked Devices → Link a device** කරලා pair කරන්න. Dashboard එකෙන්ම orders, reports ඔක්කොම බලන්න පුළුවන්.
    > ⚠️ **සටහන:** Railway එකේ filesystem එක redeploy කළාම reset වෙන්න පුළුවන් — එතකොට `session/` එකයි `data.json` එකයි (orders) නැති වෙලා ආපහු pair කරන්න වෙයි. Railway එකේ **Volume** එකක් attach කරන්න පුළුවන් නම් session එකයි data.json එකයි ඒකේ තියාගන්න එක හොඳයි.
 
 ## Test checklist (pair කළාම)
