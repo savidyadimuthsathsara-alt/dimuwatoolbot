@@ -1,0 +1,96 @@
+# DIMUWA PREMIUM TOOL SERVICE — Shop Bot (Single-File) උපදෙස්
+
+වෙනම WhatsApp Shop Bot එකක්. Customers ලට WhatsApp chat එක ඇතුළෙම බටන් ඔබලා products බලලා order කරන්න පුළුවන්.
+
+⚠️ මේ bot එක තාම **live test කරලා නැහැ** — pair කරලා test කරන්න ඕන.
+⚠️ සමහර phones වල WhatsApp බටන් පේන්නේ නැති වෙන්න පුළුවන් (Meta සීමා) — ඒ වෙලාවට අංකය type කරලා එවන්න පුළුවන් (උදා: `1`).
+
+## Upload කරන්න ඕන files (3යි විතරයි)
+
+1. `index.js` — bot එකේ ඔක්කොම මේකේ තියෙනවා (catalog, logo, posters 69ම, payment details, stock template)
+2. `package.json` — dependencies
+3. `index.html` — අලුත් Dashboard page එක (orders / reports / status බලන්න)
+
+> `data.json` කියන file එක **upload කරන්න ඕන නැහැ** — bot එක පළවෙනි පාර run වෙනකොට panel එකේ auto හැදෙනවා (orders / reports / sold / stock save වෙන්නේ ඒකේ). `session/` folder එකත් pair කළාම auto හැදෙනවා.
+
+## Numbers
+
+- **Bot number:** 0788472941 (customers chat කරන්නේ මේකට, pair කරන්නේ මේ number එකෙන්)
+- **Order notifications:** 0740325746 (ඔයාට)
+
+## Run කරන විදිහ
+
+1. Files 2 panel එකට upload කරන්න.
+2. Terminal එකේ: `npm install`
+3. `npm start`
+4. **Pair කරන්න:** Terminal එකේ QR එකක් එනවා → 0788472941 WhatsApp එකෙන් **Linked Devices → Link a device** → QR scan කරන්න.
+   - Pairing code ඕන නම්: `PAIR_NUMBER=94788472941 npm start` → code එක WhatsApp එකේ "Link with phone number instead" එකෙන් දාන්න.
+5. "✅ DIMUWA PREMIUM TOOL SERVICE connected" ආවම හරි.
+
+## CONFIG තියෙන්නේ කොහෙද? (index.js උඩම)
+
+- `CONFIG.PAYMENT_DETAILS` — මුදල් ගෙවන විස්තර (දාලා ඉවරයි)
+- `CONFIG.DASHBOARD_PASSWORD` — ⚠️ dashboard password එක "CHANGE_ME" එකෙන් **වෙනස් කරන්න**
+- `CONFIG.AI_API_KEY` — optional (AI chat + voice සඳහා; නැත්තම් keyword answers විතරයි)
+- `CONFIG.TEAM_NUMBERS` — notifications යන තව numbers (ඕන නම්)
+- `CONFIG.IGNORED_NUMBERS` — 🚫 bot එක වැඩ නොකරන numbers (personal / family numbers මෙතන දාන්න, උදා: `['9477xxxxxxx']`)
+
+## 🚫 Bot එක වැඩ නොකරන numbers (personal / family)
+
+ඔයාගේ personal සහ පවුලේ අයගේ chats වලට bot එක reply කරන්නේ නැති වෙන්න ඕන නම්, ඒ numbers off කරන්න පුළුවන්. විදි දෙකක් තියෙනවා:
+
+1. **Code එකෙන්:** `CONFIG.IGNORED_NUMBERS` එකට number එක දාන්න (94xxxxxxxxx format එකෙන්). Bot එක restart කළාම වැඩ.
+2. **WhatsApp එකෙන්ම (code වෙනස් නොකර):** ඔයාගේ 0740325746 එකෙන් bot එකට මේ commands එවන්න:
+   - `.off 0771234567` — ඒ number එකට bot එක OFF (කිසිම reply එකක් යන්නේ නැහැ)
+   - `.on 0771234567` — ආපහු ON කරන්න
+   - `.offlist` — OFF කරපු numbers list එක බලන්න
+
+> Number එක 07xxxxxxxx විදිහටත්, 94xxxxxxxxx විදිහටත් දෙන්න පුළුවන්. `.off` කරපු numbers `data.json` එකේ save වෙනවා (bot එක restart කළත් තියෙනවා).
+> ⚠️ ඔයාගේ owner number එක (0740325746) off කරන්න බැහැ — ඒකට හැමවෙලේම වැඩ කරනවා.
+> Group chats වලටත් bot එක කවදාවත් reply කරන්නේ නැහැ — private chats වලට විතරයි.
+- `EMBEDDED_STOCK` — auto-delivery keys දාන්නේ මෙතන (item නම → keys list එක)
+- Price එකක් වෙනස් කරන්න: `CATALOG` එකේ ඒ item එකේ `price` එක වෙනස් කරන්න
+
+## Customers ලා පාවිච්චි කරන විදිහ
+
+```
+hi / menu → භාෂාව [සිංහල | English]
+  → [අලුත් Order එකක් දාන්න] → Products | All | Boost | Premium | Tools → item → Order → Total + payment details → Paid → screenshot
+  → [Order එකක ප්‍රශ්නයක් Report කරන්න] → ප්‍රශ්නය type කළාම ඔයාගේ private number එකට එනවා
+```
+
+- Website එකෙන් එන "ORDER:" messages වලට කෙලින්ම ස්තූතියි + payment details යනවා.
+- හැම order එකකටම ID එකක් තියෙනවා (උදා: `DMW-1001`) — Track Order එකෙන් status බලන්න පුළුවන්.
+- ඔයාගේ commands (0740325746 එකෙන්): `.ping` `.status` `.orders` `.paid DMW-xxxx` `.processing DMW-xxxx` `.delivered DMW-xxxx` `.sold <item නම>` `.off <number>` `.on <number>` `.offlist`
+## 🖥️ Dashboard (index.html — අලුත් එක)
+
+- **Open කරන්න:** browser එකේ `http://<server IP>:3000` ගිහින්, password එක දාන්න (`CONFIG.DASHBOARD_PASSWORD` — ⚠️ "CHANGE_ME" එකෙන් වෙනස් කරන්න).
+- **බලන්න පුළුවන් දේවල්:**
+  - Bot status එක (Connected ද නැද්ද), bot number එක, pair වෙලා නැත්තම් QR එක / pairing code එක dashboard එකේම පේනවා
+  - **Orders ඔක්කොම** — Order ID, **Date & Time**, customer number + නම, items + prices, details, Total, payment proof එක (screenshot එක owner WhatsApp එකට forward වෙනවා), status එක, Paid/Delivered dates
+  - Order status එක dashboard එකෙන්ම වෙනස් කරන්න පුළුවන් (Paid / Processing / Delivered බටන් — customer ටත් notification යනවා)
+  - Status / date / search එකෙන් orders filter කරන්න පුළුවන්
+  - **Problem Reports** — date, customer, ප්‍රශ්නය
+  - **Ignored numbers** — dashboard එකෙන්ම add/remove කරන්න පුළුවන් (`.off` / `.on` වගේමයි)
+  - **Stock** — item එකකට keys කීයක් ඉතුරුද කියලා බලන්න
+- Dashboard එක තත්පර 15කට වරක් auto-refresh වෙනවා.
+- ⚠️ **සටහන:** Dashboard එක සම්පූර්ණයෙන්ම වැඩ කරන්නේ bot එක panel එකේ run වෙලා තියෙනකොට විතරයි (orders data server එකෙන් load වෙනවා). `index.html` file එක විතරක් open කළොත් design එකයි logo එකයි පේනවා, ඒත් orders/data පේන්නේ නැහැ — ඒක සාමාන්‍යයි.
+
+## 🚂 Railway එකේ Host කරන විදිහ (live link එකෙන් dashboard එක)
+
+1. **Files upload කරන්න:** Railway project එකට files 3ම දාන්න — `index.js`, `package.json`, `index.html`.
+2. **Start command:** `node index.js` (package.json එකේ `"start": "node index.js"` තියෙනවා — Railway ඒක auto ගන්නවා; ඕන නම් Settings එකෙන් Start Command එක විදිහටත් දාන්න පුළුවන්).
+3. **Live link එක ගන්න:** Railway → ඔයාගේ service එක → **Settings → Networking → Generate Domain** ඔබන්න. එතකොට `xxx.up.railway.app` වගේ live link එකක් හම්බෙනවා — **dashboard එක open වෙන්නේ ඒ link එකෙන්**. Password එක: `CHANGE_ME` (index.js එකේ `CONFIG.DASHBOARD_PASSWORD` එකෙන් ඔයාගේ එකකට වෙනස් කරන්න).
+4. **Pair කරන්න:** Live link එකෙන් dashboard එක open කළාම QR එක / pairing code එක එතනම පේනවා — 0788472941 WhatsApp එකෙන් **Linked Devices → Link a device** කරලා pair කරන්න. Dashboard එකෙන්ම orders, reports ඔක්කොම බලන්න පුළුවන්.
+   > ⚠️ **සටහන:** Railway එකේ filesystem එක redeploy කළාම reset වෙන්න පුළුවන් — එතකොට `session/` එකයි `data.json` එකයි (orders) නැති වෙලා ආපහු pair කරන්න වෙයි. Railway එකේ **Volume** එකක් attach කරන්න පුළුවන් නම් session එකයි data.json එකයි ඒකේ තියාගන්න එක හොඳයි.
+
+## Test checklist (pair කළාම)
+
+- [ ] වෙන phone එකකින් `hi` එවලා භාෂාව තෝරන්න එනවද බලන්න
+- [ ] Logo image එක welcome එකත් එක්ක එනවද බලන්න
+- [ ] Products → Gemini Pro පළවෙනියට, item එකක් එබුවම poster + price පේනවද බලන්න
+- [ ] Order එකක් දාලා payment details එනවද, 0740325746 ට notification එනවද බලන්න
+- [ ] Report flow එක test කරන්න (ප්‍රශ්නය private number එකට එනවද)
+- [ ] "netflix price" type කරලා උත්තරේ එනවද බලන්න
+- [ ] `.ping` සහ dashboard එක (port 3000) වැඩද බලන්න — order එකක් දාලා dashboard එකේ date එකත් එක්ක order එක පේනවද, status බටන් වැඩද බලන්න
+- [ ] `.off <ඔයාගේ අනිත් number එක>` කරලා ඒ number එකෙන් message එකක් එවලා bot එක නිශ්ශබ්දද බලන්න, ඊට පස්සේ `.on` කරන්න
