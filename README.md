@@ -3,7 +3,8 @@
 වෙනම WhatsApp Shop Bot එකක්. Customers ලට WhatsApp chat එක ඇතුළෙම බටන් ඔබලා products බලලා order කරන්න පුළුවන්.
 
 ⚠️ මේ bot එක තාම **live test කරලා නැහැ** — pair කරලා test කරන්න ඕන.
-⚠️ සමහර phones වල WhatsApp බටන් පේන්නේ නැති වෙන්න පුළුවන් (Meta සීමා) — ඒ වෙලාවට අංකය type කරලා එවන්න පුළුවන් (උදා: `1`).
+⚠️ **Menu විදිහ (2026-12-06 update):** WhatsApp buttons phone එකේ පේන්නේ නැති නිසා (WhatsApp Web එකේ "This message couldn't load" කියලා වැටුණා) දැන් හැම menu එකම **plain numbered TEXT** විදිහට යනවා — customer අංකය type කරලා එවනවා (උදා: `1` = සිංහල). Logo image එක welcome එකේ එහෙමම එනවා. Buttons ඕන නම් `CONFIG.USE_BUTTONS = true` කරන්න (default: `false`).
+⚠️ **Word navigation (2026-12-06 update 2):** අංක දන්නේ නැති customers ලට **නම හරි වචනය හරි type කරලත්** යන්න පුළුවන් — උදා: `සිංහල` / `english`, `order` / `ගන්න` / `report`, `products` / `boost` / `track`, product නම (`netflix`, `gemini`, `tik tok`), item නම, `paid` / `ගෙව්වා`, `ආපහු` / `back`, `menu`. තේරෙන්නේ නැති දෙයක් එව්වොත් bot එක නිශ්ශබ්ද වෙන්නේ නැතුව ඉන්න menu එකම ආපහු එවනවා. "netflix price කීයද?" වගේ ප්‍රශ්න වලට කලින් වගේම උත්තර දෙනවා.
 
 ## Upload කරන්න ඕන files (3යි විතරයි)
 
@@ -62,6 +63,11 @@ hi / menu → භාෂාව [සිංහල | English]
   → [Order එකක ප්‍රශ්නයක් Report කරන්න] → ප්‍රශ්නය type කළාම ඔයාගේ private number එකට එනවා
 ```
 
+**Smart entry (පළවෙනි message එක අනුව — 2026-12-06):**
+- `hi` / `hello` / `හායි` / `ආයුබෝවන්` වගේ greeting එකක් එව්වොත් → සාමාන්‍ය flow එක (භාෂාව → අලුත් order ද / report ද → shop)
+- Product නමක්ම එව්වොත් (උදා: `netflix`, `canva`, `gemini pro`) → ඒ product එකේ poster එකයි items ටිකයි (price + delivery + warranty) කෙලින්ම එනවා. භාෂාව Sinhala default වෙනවා — `menu` type කරලා භාෂාව මාරු කරන්න පුළුවන්
+- වෙන ඕනම වචනයක් එව්වොත් → කෙලින්ම භාෂා දෙකෙන්ම තේරීම එනවා: `1. අලුත් Order එකක් දාන්න / Place a new order` · `2. පැමිණිල්ලක් (ප්‍රශ්නයක්) Report කරන්න / Report a problem` — තේරුවාට පස්සේ භාෂාව අහලා shop එකට / report එකට යනවා
+
 - Website එකෙන් එන "ORDER:" messages වලට කෙලින්ම ස්තූතියි + payment details යනවා.
 - හැම order එකකටම ID එකක් තියෙනවා (උදා: `DMW-1001`) — Track Order එකෙන් status බලන්න පුළුවන්.
 - ඔයාගේ commands: bot එක ඔයාගේම number එකේ (0740325746) නිසා, commands දාන්නේ ඔයාගේම phone එකෙන් **"Message yourself" self-chat එකේ** type කරලා: `.ping` `.status` `.orders` `.paid DMW-xxxx` `.processing DMW-xxxx` `.delivered DMW-xxxx` `.sold <item නම>` `.off <number>` `.on <number>` `.offlist` (customer chat එකක command එකක් type කළොත් වැඩ කරන්නේ නැහැ — customer ට පේන්නේ නැති වෙන්න)
@@ -114,4 +120,10 @@ Bot එක pair වෙලා නැත්තම්, terminal එකට යන්
 - [ ] Report flow එක test කරන්න (ප්‍රශ්නය private number එකට එනවද)
 - [ ] "netflix price" type කරලා උත්තරේ එනවද බලන්න
 - [ ] `.ping` සහ dashboard එක (port 3000) වැඩද බලන්න — order එකක් දාලා dashboard එකේ date එකත් එක්ක order එක පේනවද, status බටන් වැඩද බලන්න
+- [ ] Menu ටික numbered TEXT විදිහට පේනවද බලන්න — වෙන phone එකකින් `hi` කියලා එවලා, `1` (සිංහල) → `1` (අලුත් order) විදිහට අංක වලින්ම order එකක් දාලා බලන්න. `.ping` එක ඔයාගේ phone එකේ ඕනම private chat එකක type කළාම reply එක එන්න ඕන
+- [ ] **Word navigation test කරන්න** — අංක නැතුව වචන වලින්ම: `සිංහල` → `order` → `netflix` → item නම → `ගන්න` → නම/විස්තර → `ගෙව්වා` විදිහට order එකක් දාලා බලන්න. `ආපහු`, `menu`, `boost`, `track` වචනත් වැඩද බලන්න. වැරදි වචනයක් එව්වම menu එක ආපහු එනවද බලන්න
+- [ ] **Smart entry test කරන්න** (අලුත් chat එකකින් / session එක ඉවර වුණාට පස්සේ):
+  - `hi` එව්වම භාෂාව තෝරන්න එනවද බලන්න
+  - පළවෙනි message එක විදිහට `netflix` එව්වම Netflix poster එකයි items ටිකයි (price + delivery + warranty) කෙලින්ම එනවද, item අංකය එවලා `ගන්න` කියලා order කරන්න පුළුවන්ද බලන්න
+  - නිකම් වචනයක් (උදා: `xyz`) එව්වම භාෂා දෙකෙන්ම "අලුත් Order එකක් දාන්න / පැමිණිල්ලක් Report කරන්න" තේරීම එනවද, `1` තේරුවාම භාෂාව අහලා shop එකට යනවද, `2` තේරුවාම භාෂාව අහලා report එකට යනවද බලන්න
 - [ ] `.off <ඔයාගේ අනිත් number එක>` කරලා ඒ number එකෙන් message එකක් එවලා bot එක නිශ්ශබ්දද බලන්න, ඊට පස්සේ `.on` කරන්න

@@ -60,6 +60,10 @@ const CONFIG = {
   PAIR_NUMBER: process.env.PAIR_NUMBER || '', // set to BOT_NUMBER for pairing code, empty = QR
   SESSION_TIMEOUT_MS: 30 * 60 * 1000,
   PAGE_SIZE: 10, // rows per list page (WhatsApp list limit)
+  // 🔘 USE_BUTTONS — buttons WhatsApp එකේ පේන්නේ නැති නිසා (2026-12-06 live test: phone එකේ menu පේන්නේ නැහැ,
+  // WhatsApp Web එකේ "This message couldn't load") default එක false. false නම් හැම menu එකම plain numbered TEXT
+  // විදිහට යනවා, customer අංකය type කරලා එවනවා. true කළොත් පරණ interactive buttons විදිහ.
+  USE_BUTTONS: false,
 
   // 💳 PAYMENT DETAILS — filled by Dimuth (2026-12-06).
   // This text is sent to the customer after they see the total, before they pay.
@@ -274,7 +278,7 @@ const startedAt = Date.now();
 
 const T = {
   si: {
-    welcome: `🙏 ආයුබෝවන්! *${CONFIG.BUSINESS_NAME}* එකට සාදරයෙන් පිළිගන්නවා.\n_${CONFIG.TAGLINE}_\nWebsite එකේ වගේම මෙතනින් products බලලා order කරන්න පුළුවන්.\n\nබටන් එකක් ඔබන්න — බටන් පේන්නේ නැත්තම් අංකය එවන්න:`,
+    welcome: `🙏 ආයුබෝවන්! *${CONFIG.BUSINESS_NAME}* එකට සාදරයෙන් පිළිගන්නවා.\n_${CONFIG.TAGLINE}_\nWebsite එකේ වගේම මෙතනින් products බලලා order කරන්න පුළුවන්.\n\nඅංකය හරි නම හරි type කරලා එවන්න (උදා: 1 හරි Netflix හරි):`,
     tabProducts: 'Products', tabAll: 'All', tabBoost: 'Boost', tabPremium: 'Premium', tabTools: 'Tools',
     tabSearch: 'Search', tabContact: 'Contact', tabLang: 'Language: English',
     selectBtn: 'තෝරන්න',
@@ -283,17 +287,17 @@ const T = {
     catTitle: (c) => `🛍️ *${c}* — එකක් තෝරන්න:`,
     itemsTitle: (p) => `*${p}*\nඅයිතමයක් තෝරන්න:`,
     groupsTitle: (p) => `*${p}* — group එකක් තෝරන්න:`,
-    packagesTitle: (g) => `*${g}*\nPackage තෝරන්න (එබුවම ✅ වෙනවා, ආයෙ එබුවම අයින් වෙනවා):`,
+    packagesTitle: (g) => `*${g}*\nPackage තෝරන්න (අංකය හරි නම හරි එව්වම ✅ වෙනවා, ආයෙ එව්වම අයින් වෙනවා):`,
     price: 'මිල', delivery: 'Delivery', warranty: 'Warranty', total: 'Total එක',
     order: 'Order කරන්න', back: 'ආපහු', menu: 'Menu',
     next: 'ඊළඟ පිටුව ➡️', prev: '⬅️ කලින් පිටුව',
     done: 'Done ✅',
     pageInfo: (a, b) => `පිටුව ${a}/${b}`,
-    typeNumber: 'බටන් වැඩ නැත්තම් අංකය එවන්න (උදා: 1). ඊළඟ පිටුවට *next*, ආපහු යන්න *0*, ප්‍රධාන menu එකට *menu*.',
+    typeNumber: '👉 අංකය හරි නම හරි type කරලා එවන්න. උදා: *1* හරි *Netflix* හරි\nඊළඟ පිටුවට *next*, ආපහු *0*, ප්‍රධාන menu එකට *menu*.',
     askName: 'Order එක සඳහා ඔබේ නම එවන්න:',
     askDetails: 'දැන් අවශ්‍ය විස්තර එවන්න (උදා: account link එක / username එක / email එක):',
     summaryTitle: '🧾 *Order Summary*',
-    payNow: 'උඩ තියෙන විස්තර වලට මුදල් ගෙවලා, ගෙව්වා නම් *Paid / ගෙව්වා* ඔබන්න:',
+    payNow: 'උඩ තියෙන විස්තර වලට මුදල් ගෙවලා, ගෙව්වා නම් *paid* හරි *ගෙව්වා* හරි type කරලා එවන්න:',
     paid: 'Paid / ගෙව්වා', contactSeller: 'Contact seller',
     askProof: 'ස්තූතියි! Payment screenshot එක හෝ විස්තර (bank එක, ගෙවපු මුදල, reference එක) එවන්න:',
     orderDone: (total) => `✅ ස්තූතියි! Order එකයි payment විස්තරයි seller ට යැව්වා.\n💰 Total එක: LKR ${total}\n⚠️ ${NOTICE.si}\nSeller ඉක්මනින් confirm කරයි.`,
@@ -302,10 +306,11 @@ const T = {
     resultsTitle: '🔎 හමු වූ ඒවා — එකක් තෝරන්න:',
     contact: `📞 Contact: ${CONFIG.CONTACT_NUMBERS}\n🌐 Website: ${CONFIG.WEBSITE}\n\nප්‍රශ්නයක් තියෙනවා නම් මේ අංක වලට WhatsApp කරන්න. *menu* එව්වොත් ආපහු menu එකට යනවා.`,
     invalid: '⚠️ වැරදි තේරීමක්. ආපහු උත්සාහ කරන්න, නැත්තම් *menu* එවන්න.',
+    notUnderstood: '🤔 සමාවෙන්න, ඒක තේරුණේ නැහැ. අංකය හරි නම හරි type කරලා එවන්න:',
     soldOut: '❌ SOLD OUT (දැනට නැහැ)',
     selected: (list, total) => `තෝරාගත් ඒවා:\n${list}\n💰 Total එක: LKR ${total}`,
     cartEmpty: '⚠️ තාම package එකක් තෝරලා නැහැ. එකක් තෝරන්න.',
-    cartHint: (total) => `\n💰 දැනට Total එක: LKR ${total}\nPackages කීපයක් එකපාර තෝරන්නත් පුළුවන් (උදා: 1,3) — ඉවර වුණාම *Done* ඔබන්න.`,
+    cartHint: (total) => `\n💰 දැනට Total එක: LKR ${total}\nPackages කීපයක් එකපාර තෝරන්නත් පුළුවන් (උදා: 1,3) — ඉවර වුණාම *done* type කරලා එවන්න.`,
     intentTitle: 'ඔබට අවශ්‍ය දේ තෝරන්න:',
     newOrder: 'අලුත් Order එකක් දාන්න',
     reportOrder: 'Order එකක ප්‍රශ්නයක් Report කරන්න',
@@ -323,7 +328,7 @@ const T = {
     renewalRemind: (name, price) => `🔄 ඔබේ *${name}* එක ඉවර වෙන්න ළඟයි! Renew කරන්න LKR ${price} යි. Order කරන්න *menu* එවන්න.`, 
   },
   en: {
-    welcome: `🙏 Welcome to *${CONFIG.BUSINESS_NAME}*!\n_${CONFIG.TAGLINE}_\nBrowse and order right here, just like the website.\n\nTap a button — if buttons don't show, send the number:`,
+    welcome: `🙏 Welcome to *${CONFIG.BUSINESS_NAME}*!\n_${CONFIG.TAGLINE}_\nBrowse and order right here, just like the website.\n\nType the number or the name (e.g. 1 or Netflix):`,
     tabProducts: 'Products', tabAll: 'All', tabBoost: 'Boost', tabPremium: 'Premium', tabTools: 'Tools',
     tabSearch: 'Search', tabContact: 'Contact', tabLang: 'Language: සිංහල',
     selectBtn: 'Select',
@@ -332,17 +337,17 @@ const T = {
     catTitle: (c) => `🛍️ *${c}* — pick one:`,
     itemsTitle: (p) => `*${p}*\nPick an item:`,
     groupsTitle: (p) => `*${p}* — pick a group:`,
-    packagesTitle: (g) => `*${g}*\nPick packages (tap = ✅ select, tap again = remove):`,
+    packagesTitle: (g) => `*${g}*\nPick packages (send number or name = ✅ select, send again = remove):`,
     price: 'Price', delivery: 'Delivery', warranty: 'Warranty', total: 'Total',
     order: 'Order', back: 'Back', menu: 'Menu',
     next: 'Next page ➡️', prev: '⬅️ Previous page',
     done: 'Done ✅',
     pageInfo: (a, b) => `Page ${a}/${b}`,
-    typeNumber: 'If buttons don\'t work, send the number (e.g. 1). *next* = next page, *0* = back, *menu* = main menu.',
+    typeNumber: '👉 Type the number or the name. e.g. *1* or *Netflix*\n*next* = next page, *0* = back, *menu* = main menu.',
     askName: 'Please send your name for the order:',
     askDetails: 'Now send the needed details (e.g. account link / username / email):',
     summaryTitle: '🧾 *Order Summary*',
-    payNow: 'Please pay using the details above, then tap *Paid / ගෙව්වා*:',
+    payNow: 'Please pay using the details above, then type *paid*:',
     paid: 'Paid / ගෙව්වා', contactSeller: 'Contact seller',
     askProof: 'Thank you! Please send the payment screenshot or details (bank, amount paid, reference):',
     orderDone: (total) => `✅ Thank you! Your order and payment details were sent to the seller.\n💰 Total: LKR ${total}\n⚠️ ${NOTICE.en}\nThe seller will confirm shortly.`,
@@ -351,10 +356,11 @@ const T = {
     resultsTitle: '🔎 Results — pick one:',
     contact: `📞 Contact: ${CONFIG.CONTACT_NUMBERS}\n🌐 Website: ${CONFIG.WEBSITE}\n\nSend *menu* to go back to the main menu.`,
     invalid: '⚠️ Invalid choice. Try again, or send *menu*.',
+    notUnderstood: '🤔 Sorry, I didn\'t understand that. Type the number or the name:',
     soldOut: '❌ SOLD OUT',
     selected: (list, total) => `Selected:\n${list}\n💰 Total: LKR ${total}`,
     cartEmpty: '⚠️ No package selected yet. Pick one first.',
-    cartHint: (total) => `\n💰 Total so far: LKR ${total}\nYou can also type multiple numbers (e.g. 1,3) — tap *Done* when finished.`,
+    cartHint: (total) => `\n💰 Total so far: LKR ${total}\nYou can also type multiple numbers (e.g. 1,3) — type *done* when finished.`,
     intentTitle: 'What would you like to do?',
     newOrder: 'Place a New Order',
     reportOrder: 'Report an Order Problem',
@@ -379,6 +385,7 @@ function getSession(jid) {
     s = {
       lang: 'si', langChosen: false, step: 'langChoice', view: null, listMap: [], cart: [], selected: [],
       productId: null, group: null, order: null, report: null, results: [], logoSent: false, ts: Date.now(),
+      entryIntent: false, pendingIntent: null,
     };
     sessions.set(jid, s);
   }
@@ -473,6 +480,8 @@ async function sendNativeFlow(sock, jid, text, footer, buttons) {
 // sections: [{title, rows:[{id, title, description}]}] — sent as single_select list
 async function sendList(sock, jid, s, { text, buttonText, sections, fallbackText }) {
   const x = t(s);
+  // Text-menu mode (default): plain numbered text only — always renders on every WhatsApp client.
+  if (!CONFIG.USE_BUTTONS) return sendText(sock, jid, fallbackText || text);
   try {
     const buttons = [{
       name: 'single_select',
@@ -503,6 +512,8 @@ async function sendList(sock, jid, s, { text, buttonText, sections, fallbackText
 
 // buttons: [{id, label}] max 3 quick-reply buttons
 async function sendButtons(sock, jid, s, { text, buttons, fallbackText }) {
+  // Text-menu mode (default): plain numbered text only — always renders on every WhatsApp client.
+  if (!CONFIG.USE_BUTTONS) return sendText(sock, jid, fallbackText || text);
   try {
     const nf = buttons.slice(0, 3).map((b) => ({
       name: 'quick_reply',
@@ -539,7 +550,7 @@ async function showLanguageChoice(sock, jid, s) {
   s.listMap = buttons.map((b) => b.id);
   const text = `🙏 ආයුබෝවන්! / Welcome!\n*${CONFIG.BUSINESS_NAME}*\n_${CONFIG.TAGLINE}_\n🌐 Website: ${CONFIG.WEBSITE_URL}\n\nභාෂාව තෝරන්න / Choose your language:`;
   const fallback = text + '\n\n' + buttons.map((b, i) => `${i + 1}. ${b.label}`).join('\n') +
-    '\nබටන් වැඩ නැත්තම් අංකය එවන්න (උදා: 1). / If buttons don\'t work, send the number (e.g. 1).';
+    '\n👉 අංකය හරි වචනය හරි එවන්න (උදා: 1 හරි සිංහල හරි). / Type the number or word (e.g. 1 or English).';
   // Logo once per session, at the very start (same as website welcome).
   if (!s.logoSent) {
     s.logoSent = true;
@@ -551,7 +562,7 @@ async function showLanguageChoice(sock, jid, s) {
 // SECOND step after language: new order vs report a problem.
 async function showIntentChoice(sock, jid, s) {
   const x = t(s);
-  s.step = 'intentChoice'; s.view = null;
+  s.step = 'intentChoice'; s.view = null; s.entryIntent = false;
   const buttons = [
     { id: 'intent:new', label: x.newOrder },
     { id: 'intent:report', label: x.reportOrder },
@@ -559,6 +570,75 @@ async function showIntentChoice(sock, jid, s) {
   s.listMap = buttons.map((b) => b.id);
   const fallback = numberedText(x.intentTitle, buttons.map((b) => b.label), x.typeNumber);
   await sendButtons(sock, jid, s, { text: x.intentTitle, buttons, fallbackText: fallback });
+}
+
+// ---------- smart entry routing (first message of a new session) ----------
+// 1) Greeting ("hi", "hello", "හායි"...) → normal flow (language → intent → shop).
+// 2) Product name ("netflix", "canva"...) → that product's poster + items immediately.
+// 3) Any other word → bilingual intent choice (new order / report a problem) directly.
+const GREETING_WORDS = ['hi', 'hello', 'hey', 'hii', 'හායි', 'හලෝ', 'ආයුබෝවන්', 'ayubowan', 'good morning', 'good afternoon', 'good evening', 'සුබ උදෑසනක්', 'සුබ දවසක්', 'start', 'menu', 'මෙනු'];
+function isGreeting(raw) {
+  const v = normWord(raw);
+  if (!v) return false;
+  if (GREETING_WORDS.includes(v)) return true;
+  return /^(hi+|hello+|hey+|හායි|හලෝ|ආයුබෝවන්)\b/.test(v); // "hi there", "hello sir"...
+}
+// Best product-name match over the whole catalog (same scoring as word navigation).
+function matchProductName(raw) {
+  const input = normWord(raw);
+  if (!input || input.length > 60 || /^\d+$/.test(input)) return null;
+  const stripped = stripFillers(input);
+  const words = input.split(' ').filter((w) => w.length >= 3);
+  let best = null, bs = 0;
+  for (const p of PRODUCTS) {
+    let sc = Math.max(
+      nameScore(input, p.name), nameScore(stripped, p.name),
+      nameScore(input, p.nameSi || ''), nameScore(stripped, p.nameSi || ''));
+    // Per-word scoring: "netflix price කීයද?" still finds Netflix.
+    for (const w of words) sc = Math.max(sc, nameScore(w, p.name), nameScore(w, p.nameSi || ''));
+    if (sc > bs) { bs = sc; best = p; }
+  }
+  return bs >= 50 ? best : null;
+}
+// Bilingual intent choice shown when the first message is neither a greeting nor a product name.
+// Language is not chosen yet — after intent is picked, language choice comes next (pendingIntent).
+async function showEntryIntentChoice(sock, jid, s) {
+  s.step = 'intentChoice'; s.view = null; s.entryIntent = true;
+  s.listMap = ['intent:new', 'intent:report'];
+  if (!s.logoSent) {
+    s.logoSent = true;
+    await sendLogo(sock, jid, `*${CONFIG.BUSINESS_NAME}*\n_${CONFIG.TAGLINE}_`);
+  }
+  const text = `🙏 ආයුබෝවන්! / Welcome!\n*${CONFIG.BUSINESS_NAME}*\n_${CONFIG.TAGLINE}_\n🌐 Website: ${CONFIG.WEBSITE_URL}\n\nඔබට අවශ්‍ය දේ තෝරන්න / What would you like to do?\n\n1. අලුත් Order එකක් දාන්න / Place a new order\n2. පැමිණිල්ලක් (ප්‍රශ්නයක්) Report කරන්න / Report a problem\n\n👉 අංකය හරි වචනය හරි type කරලා එවන්න. උදා: *1* හරි *order* හරි\n👉 Type the number or word. e.g. *1* or *order*`;
+  const buttons = [
+    { id: 'intent:new', label: 'අලුත් Order එකක් දාන්න' },
+    { id: 'intent:report', label: 'පැමිණිල්ලක් Report කරන්න' },
+  ];
+  await sendButtons(sock, jid, s, { text, buttons, fallbackText: text });
+}
+// First message was a product name → poster + items (price/delivery/warranty) straight away.
+// Language defaults to Sinhala; customer can switch later via *menu* → language tab.
+async function showProductEntry(sock, jid, s, product) {
+  s.lang = 'si'; s.langChosen = true; s.productId = product.id;
+  const header = `🙏 ආයුබෝවන්! / Welcome!\n*${CONFIG.BUSINESS_NAME}*\n\n*${nameOf(s, product)}*\nඅයිතමයක් තෝරන්න / Pick an item:\n👉 අංකය හරි නම හරි type කරලා එවන්න. ඊට පස්සේ *ගන්න* කියලා order කරන්න.\n👉 Type the item number or name, then type *order* to buy.\nභාෂාව මාරු කරන්න *menu* type කරන්න / Type *menu* to change language.\n🌐 Website: ${CONFIG.WEBSITE_URL}`;
+  if ((product.packages || []).length) {
+    // Boost-style product: bilingual header first, then poster + groups (normal showProduct).
+    await sendText(sock, jid, header);
+    return showProduct(sock, jid, s, product);
+  }
+  await sendPoster(sock, jid, product.id, null, `*${nameOf(s, product)}*`);
+  const items = product.items || [];
+  const x = t(s);
+  s.step = 'list'; s.view = { kind: 'items', productId: product.id, page: 0 };
+  s.listMap = items.map((it) => `item:${product.id}:${items.indexOf(it)}`);
+  const rows = items.map((it) => ({
+    id: `item:${product.id}:${items.indexOf(it)}`, title: nameOf(s, it),
+    description: isSold(product.id + '::' + it.name, it.sold) ? x.soldOut : `LKR ${fmt(it.price)}`,
+  }));
+  rows.push({ id: 'back', title: x.back, description: '' });
+  const lines = items.map((it) => `${nameOf(s, it)} — LKR ${fmt(it.price)}${it.delivery ? ' · 🚚 ' + it.delivery : ''}${it.warranty ? ' · 🛡️ ' + it.warranty : ''}${isSold(product.id + '::' + it.name, it.sold) ? ' ❌' : ''}`);
+  const body = header + '\n\n' + lines.map((l, i) => `${i + 1}. ${l}`).join('\n');
+  await sendList(sock, jid, s, { text: body, buttonText: x.selectBtn, sections: [{ title: nameOf(s, product), rows }], fallbackText: body });
 }
 
 async function showMainMenu(sock, jid, s) {
@@ -785,10 +865,18 @@ async function route(sock, jid, s, id, senderNumber) {
   if (id === 'menu') { s.cart = []; return s.langChosen ? showMainMenu(sock, jid, s) : showLanguageChoice(sock, jid, s); }
   if (id === 'lang:si' || id === 'lang:en') {
     s.lang = id === 'lang:en' ? 'en' : 'si'; s.langChosen = true;
+    // Intent was already picked at the bilingual entry screen → continue straight to shop/report.
+    if (s.pendingIntent === 'new') { s.pendingIntent = null; return showMainMenu(sock, jid, s); }
+    if (s.pendingIntent === 'report') { s.pendingIntent = null; s.report = {}; s.step = 'reportProblem'; return sendText(sock, jid, T[s.lang].reportAsk); }
     return showIntentChoice(sock, jid, s);
   }
-  if (id === 'intent:new') return showMainMenu(sock, jid, s);
+  if (id === 'intent:new') {
+    // Picked from the bilingual entry screen before language → ask language first, then shop.
+    if (s.entryIntent && !s.langChosen) { s.entryIntent = false; s.pendingIntent = 'new'; return showLanguageChoice(sock, jid, s); }
+    return showMainMenu(sock, jid, s);
+  }
   if (id === 'intent:report') {
+    if (s.entryIntent && !s.langChosen) { s.entryIntent = false; s.pendingIntent = 'report'; return showLanguageChoice(sock, jid, s); }
     s.report = {}; s.step = 'reportProblem';
     return sendText(sock, jid, x.reportAsk);
   }
@@ -889,6 +977,183 @@ async function goBack(sock, jid, s) {
   }
   if (v && (v.kind === 'items' || v.kind === 'groups')) { s.view = null; return showProductList(sock, jid, s, null); }
   return showMainMenu(sock, jid, s);
+}
+
+// ---------- word navigation (customers who don't know number-typing) ----------
+// Typing a NAME or KEYWORD works at every menu step, alongside numbers.
+// e.g. "netflix", "සිංහල", "order", "ගන්න", "paid", "ආපහු", "products"
+const normWord = (v) => String(v || '').toLowerCase().replace(/[.!?,;:'"()\[\]]/g, '').replace(/\s+/g, ' ').trim();
+const squashWord = (v) => normWord(v).replace(/\s+/g, '');
+const FILLER_WORDS = ['එක', 'එකක්', 'ඕන', 'ඕනේ', 'මට', 'දාන්න', 'please', 'කරුණාකර', 'අනේ'];
+function stripFillers(v) {
+  return normWord(v).split(' ').filter((w) => w && !FILLER_WORDS.includes(w)).join(' ');
+}
+function nameScore(input, name) {
+  const a = squashWord(input), b = squashWord(name);
+  if (!a || !b) return 0;
+  if (a === b) return 100;
+  if (a.length >= 3 && b.startsWith(a)) return 80;
+  if (b.length >= 3 && a.startsWith(b)) return 70;
+  if (a.length >= 3 && b.includes(a)) return 60;
+  if (b.length >= 3 && a.includes(b)) return 50;
+  return 0;
+}
+function looksLikeQuestion(raw) {
+  const q = String(raw || '').toLowerCase();
+  return q.includes('?') || ['price', 'කීයද', 'කීය', 'කීයක්', 'ගාන', 'මිල', 'how much', 'delivery', 'warranty', 'කොච්චර', 'කවද්ද'].some((w) => q.includes(w));
+}
+// Searchable words for a route id (visible labels in both languages + keywords).
+function labelsForId(s, id) {
+  if (!id) return [];
+  if (id.startsWith('prod:')) { const p = productById(id.slice(5)); return p ? [p.name, p.nameSi] : []; }
+  if (id.startsWith('item:')) {
+    const [, pid, ii] = id.split(':'); const p = productById(pid);
+    const it = p && (p.items || [])[parseInt(ii, 10)];
+    return it ? [it.name, it.nameSi, `${p.name} ${it.name}`] : [];
+  }
+  if (id.startsWith('group:')) {
+    const [, pid, gi] = id.split(':'); const p = productById(pid);
+    const g = p && productGroups(p)[parseInt(gi, 10)];
+    return g ? [g] : [];
+  }
+  if (id.startsWith('pkg:')) {
+    const [, pid, gi, pi] = id.split(':'); const p = productById(pid);
+    const g = p && productGroups(p)[parseInt(gi, 10)];
+    const pk = g && groupPackages(p, g)[parseInt(pi, 10)];
+    return pk ? [pk.name, `${g} ${pk.name}`] : [];
+  }
+  const map = {
+    'lang:si': ['සිංහල', 'sinhala', 'si'],
+    'lang:en': ['english', 'en'],
+    'intent:new': ['අලුත් order', 'new order', 'order', 'buy', 'ගන්න', 'ඕඩර්', 'අලුත්', T.si.newOrder, T.en.newOrder],
+    'intent:report': ['report', 'ප්‍රශ්න', 'ප්‍රශ්නයක්', 'problem', 'ගැටලුව', 'report කරන්න', T.si.reportOrder, T.en.reportOrder],
+    'tab:products': ['products', 'product', 'භාණ්ඩ', 'ප්‍රඩක්ට්'],
+    'tab:all': ['all', 'ඔක්කොම', 'සියල්ල', 'all items'],
+    'tab:boost': ['boost', 'බූස්ට්'],
+    'tab:premium': ['premium', 'ප්‍රීමියම්'],
+    'tab:tools': ['tools', 'tool', 'ටූල්ස්'],
+    'tab:search': ['search', 'හොයන්න', 'සෙවුම'],
+    'tab:track': ['track', 'track order', 'status', T.si.tabTrack, T.en.tabTrack],
+    'tab:contact': ['contact', 'අමතන්න', 'contact seller'],
+    'tab:lang': ['language', 'භාෂාව', 'change language'],
+    'order': ['order', 'buy', 'ගන්න', 'ඕඩර්', 'order කරන්න'],
+    'back': ['back', 'ආපහු', 'පස්සට'],
+    'menu': ['menu', 'මෙනු'],
+    'paid': ['paid', 'ගෙව්වා', 'ගෙවලා'],
+    'contactseller': ['contact', 'seller', 'contact seller', 'කතා කරන්න'],
+    'pkgdone': ['done', 'ඉවරයි', 'හරි'],
+    'nextpage': ['next', 'ඊළඟ', 'next page'],
+    'prevpage': ['prev', 'previous', 'කලින්'],
+  };
+  return map[id] || [];
+}
+// Match a typed name against the FULL current list (beyond the visible page).
+function matchContextName(s, input) {
+  const stripped = stripFillers(input);
+  const scoreNames = (names) => Math.max(0, ...names.map((n) => Math.max(nameScore(input, n), nameScore(stripped, n))));
+  const pid = (s.view && s.view.productId) || s.productId;
+  if ((s.step === 'list' && s.view && s.view.kind === 'items') || s.step === 'itemDetail') {
+    const p = productById(pid);
+    if (p) {
+      let best = null, bs = 0;
+      (p.items || []).forEach((it, idx) => { const sc = scoreNames([it.name, it.nameSi]); if (sc > bs) { bs = sc; best = `item:${p.id}:${idx}`; } });
+      if (best && bs >= 50) return best;
+    }
+  }
+  if (s.step === 'list' && s.view && s.view.kind === 'groups') {
+    const p = productById(pid);
+    if (p) {
+      let best = null, bs = 0;
+      productGroups(p).forEach((g, gi) => { const sc = scoreNames([g]); if (sc > bs) { bs = sc; best = `group:${p.id}:${gi}`; } });
+      if (best && bs >= 50) return best;
+    }
+  }
+  if (s.step === 'packages' && s.view) {
+    const p = productById(s.view.productId);
+    if (p) {
+      const gi = productGroups(p).indexOf(s.view.group);
+      let best = null, bs = 0;
+      groupPackages(p, s.view.group).forEach((pk, pi) => { const sc = scoreNames([pk.name]); if (sc > bs) { bs = sc; best = `pkg:${p.id}:${gi}:${pi}`; } });
+      if (best && bs >= 50) return best;
+    }
+  }
+  if (s.step === 'list' && s.view && (s.view.kind === 'all' || s.view.kind === 'results')) {
+    let best = null, bs = 0;
+    for (const p of PRODUCTS) (p.items || []).forEach((it, idx) => {
+      const sc = scoreNames([it.name, it.nameSi, `${p.name} ${it.name}`]);
+      if (sc > bs) { bs = sc; best = `item:${p.id}:${idx}`; }
+    });
+    if (best && bs >= 50) return best;
+  }
+  // Product-name jump from main menu / intent / any list (full catalog).
+  if (['main', 'intentChoice', 'list'].includes(s.step)) {
+    let best = null, bs = 0;
+    for (const p of PRODUCTS) { const sc = scoreNames([p.name, p.nameSi]); if (sc > bs) { bs = sc; best = 'prod:' + p.id; } }
+    if (best && bs >= 50) return best;
+  }
+  return null;
+}
+// Map typed words to a route id for the CURRENT screen. Returns null if no match.
+function matchWordChoice(s, raw) {
+  const input = normWord(raw);
+  if (!input || /^\d+$/.test(input) || input.length > 60) return null;
+  if (looksLikeQuestion(raw)) return null; // questions go to the AI/keyword answer
+  const stripped = stripFillers(input);
+  // Exact keyword shortcuts (context-aware)
+  if (input === 'menu' || input === 'මෙනු') return 'menu';
+  if (['back', 'ආපහු', 'පස්සට'].includes(input)) return 'back';
+  if (input === 'ඊළඟ') return 'nextpage';
+  if (input === 'කලින්') return 'prevpage';
+  if (['done', 'ඉවරයි', 'හරි'].includes(input) && s.step === 'packages') return 'pkgdone';
+  const ORDER_WORDS = ['order', 'buy', 'ගන්න', 'ඕඩර්', 'new order', 'අලුත් order', 'අලුත්'];
+  if (ORDER_WORDS.includes(input) || ORDER_WORDS.includes(stripped)) {
+    if (s.step === 'intentChoice') return 'intent:new';
+    if (s.step === 'main') return 'tab:products';
+  }
+  const REPORT_WORDS = ['report', 'ප්‍රශ්න', 'ප්‍රශ්නයක්', 'problem', 'ගැටලුව'];
+  if ((REPORT_WORDS.includes(input) || REPORT_WORDS.includes(stripped)) && (s.step === 'intentChoice' || s.step === 'main')) return 'intent:report';
+  // 1) current screen's visible options
+  let best = null, bestScore = 0;
+  for (const id of s.listMap || []) {
+    for (const lab of labelsForId(s, id)) {
+      const sc = Math.max(nameScore(input, lab), nameScore(stripped, lab));
+      if (sc > bestScore) { bestScore = sc; best = id; }
+    }
+  }
+  if (best && bestScore >= 50) return best;
+  // 2) full context lists (other pages / whole catalog)
+  return matchContextName(s, input);
+}
+// Re-send the screen the customer is currently on (used when input is not understood).
+async function reshowCurrent(sock, jid, s, senderNumber) {
+  switch (s.step) {
+    case 'langChoice': return showLanguageChoice(sock, jid, s);
+    case 'intentChoice': return s.langChosen ? showIntentChoice(sock, jid, s) : showEntryIntentChoice(sock, jid, s);
+    case 'main': return showMainMenu(sock, jid, s);
+    case 'list': {
+      const v = s.view || {};
+      if (v.kind === 'products') return showProductList(sock, jid, s, v.category);
+      if (v.kind === 'all') return showAll(sock, jid, s);
+      if (v.kind === 'groups') { const p = productById(v.productId); if (p) return showProduct(sock, jid, s, p); break; }
+      if (v.kind === 'items') {
+        const p = productById(v.productId);
+        if (p) { const gi = s.group ? groupItems(p, s.group) : []; return showItems(sock, jid, s, p, gi.length ? gi : (p.items || [])); }
+        break;
+      }
+      if (v.kind === 'results') return showResults(sock, jid, s, s.results || []);
+      break;
+    }
+    case 'packages': { const p = productById(s.view && s.view.productId); if (p) return showPackages(sock, jid, s, p, s.view.group); break; }
+    case 'itemDetail': {
+      const p = productById(s.productId);
+      const it = p && (p.items || []).find((i) => s.selected[0] && i.name === s.selected[0].name);
+      if (p && it) return showItemDetail(sock, jid, s, p, it);
+      break;
+    }
+    case 'confirm': return showConfirm(sock, jid, s);
+    case 'payment': return showPayment(sock, jid, s, senderNumber); // createOrderRecord dedupes via o.id
+  }
+  return s.langChosen ? showMainMenu(sock, jid, s) : showLanguageChoice(sock, jid, s);
 }
 
 // ---------- website orders (customer taps Order on dimuwatool.lovable.app) ----------
@@ -1010,6 +1275,16 @@ async function handleMessage(sock, jid, incoming, senderNumber) {
     if (['english', 'en', '2'].includes(lower)) return route(sock, jid, s, 'lang:en', senderNumber);
   }
 
+  // ---- smart entry routing: first message(s) before language is chosen ----
+  // greeting → normal flow | product name → product details | anything else → bilingual intent choice.
+  // (Order-ID tracking messages skip this and fall through to the tracking logic below.)
+  if (!s.langChosen && s.step === 'langChoice' && !/DMW-\d+/i.test(raw)) {
+    if (isGreeting(raw)) return showLanguageChoice(sock, jid, s);
+    const entryProduct = matchProductName(raw);
+    if (entryProduct) return showProductEntry(sock, jid, s, entryProduct);
+    return showEntryIntentChoice(sock, jid, s);
+  }
+
   // ---- global shortcuts ----
   if (['hi', 'hello', 'menu', 'start', 'හලෝ', 'ආයුබෝවන්', '/start'].includes(lower)) {
     s.cart = []; s.selected = [];
@@ -1081,6 +1356,20 @@ async function handleMessage(sock, jid, incoming, senderNumber) {
     return route(sock, jid, s, s.listMap[num - 1], senderNumber);
   }
   if (num === 0) return goBack(sock, jid, s);
+
+  // ---- word navigation (typed name/keyword instead of a number) ----
+  const wordId = matchWordChoice(s, raw);
+  if (wordId) return route(sock, jid, s, wordId, senderNumber);
+
+  // ---- unrecognized at a menu step → resend current menu (never go silent) ----
+  const MENU_STEPS = ['langChoice', 'intentChoice', 'main', 'list', 'packages', 'itemDetail', 'confirm', 'payment'];
+  if (MENU_STEPS.includes(s.step) && !looksLikeQuestion(raw)) {
+    const nu = s.step === 'langChoice'
+      ? '🤔 තේරුණේ නැහැ / Didn\'t understand. අංකය හරි වචනය හරි එවන්න / Type the number or word:'
+      : x.notUnderstood;
+    await sendText(sock, jid, nu);
+    return reshowCurrent(sock, jid, s, senderNumber);
+  }
 
   // ---- free-text question → AI / keyword answer from catalog ----
   if (raw.length > 2 && s.langChosen) return aiAnswer(sock, jid, s, raw);
@@ -1480,13 +1769,14 @@ async function startBot() {
         if (!incoming.text && !incoming.buttonId && !incoming.hasImage && !incoming.hasAudio) continue;
         if (m.key.fromMe) {
           // Same-number case (bot on owner's own number): owner commands typed from
-          // his phone arrive as fromMe. Accept "." commands ONLY in his self-chat
-          // (chat with his own number) so replies never leak into a customer chat.
-          // All other fromMe messages (his normal replies, bot's own sends) are ignored.
+          // his phone arrive as fromMe. Accept "." commands in ANY private chat
+          // (self-chat or any other private chat — Dimuth 2026-12-06: ".ping" sent
+          // from his phone in a private chat got no reply). The command reply goes
+          // to that same chat. All other fromMe messages (his normal replies,
+          // bot's own sends) are ignored — never treated as customer messages.
           if (!BOT_IS_OWNER) continue;
-          const chatNumber = normalizeNumber((m.key.remoteJidAlt || jid).split('@')[0]);
           const txt = (incoming.text || '').trim();
-          if (chatNumber !== normalizeNumber(CONFIG.BOT_NUMBER) || !txt.startsWith('.')) continue;
+          if (!txt.startsWith('.')) continue;
           await handleMessage(sock, jid, incoming, CONFIG.OWNER_NUMBER);
           continue;
         }
