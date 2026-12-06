@@ -148,6 +148,8 @@ let globalSock = null;
 let botConnected = false;
 let lastQrString = null;
 let lastPairingCode = null;
+let lastPairingCodeAt = null; // when the pairing code was generated (ms epoch)
+let lastPairingNumber = null; // number the last pairing code was generated for
 let QRCodeLib = null;
 try { QRCodeLib = require('qrcode'); } catch (e) { /* optional — dashboard shows status text if missing */ }
 
@@ -1221,8 +1223,39 @@ function startDashboard() {
           connected: botConnected, botNumber: CONFIG.BOT_NUMBER, businessName: CONFIG.BUSINESS_NAME,
           website: CONFIG.WEBSITE_URL, uptimeMin: Math.floor((Date.now() - startedAt) / 60000),
           ordersCount: ordersStore.orders.length, reportsCount: reportsStore.reports.length,
-          qrDataUrl, pairingCode: botConnected ? null : lastPairingCode,
+          qrDataUrl, qr: qrDataUrl, pairingCode: botConnected ? null : lastPairingCode,
+          pairingCodeAt: botConnected ? null : lastPairingCodeAt,
+          pairingNumber: botConnected ? null : lastPairingNumber,
         });
+      }
+      if (url.pathname === '/api/pair' && req.method === 'POST') {
+        // Dashboard "Pair Bot" button: generate a WhatsApp pairing code for a number.
+        if (botConnected) return sendJson(res, 200, { connected: true });
+        const body = await readBody(req);
+        const pairNum = normalizeNumber(body.number || CONFIG.BOT_NUMBER);
+        if (!pairNum || pairNum.length < 10) return sendJson(res, 400, { error: 'Number එක වැරදියි — 0740325746 වගේ හරි number එකක් දාන්න.' });
+        if (!globalSock) return sendJson(res, 503, { error: 'Bot එක තාම start වෙලා නැහැ — ටිකක් ඉඳලා ආපහු try කරන්න.' });
+        if (globalSock.authState && globalSock.authState.creds && globalSock.authState.creds.registered) {
+          return sendJson(res, 409, { registered: true, error: 'Bot එක already pair වෙලා තියෙනවා. Connect වෙන්න ටිකක් ඉන්න — ආපහු pair කරන්න ඕන නම් session folder එක delete කරලා bot එක restart කරන්න.' });
+        }
+        try {
+          const code = await Promise.race([
+            globalSock.requestPairingCode(pairNum),
+            new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 25000)),
+          ]);
+          lastPairingCode = code; lastPairingCodeAt = Date.now(); lastPairingNumber = pairNum;
+          console.log(`🔑 Pairing code (dashboard) for ${pairNum}: ${code}`);
+          return sendJson(res, 200, { code, number: pairNum });
+        } catch (e) {
+          const msg = String((e && e.message) || e);
+          console.error('Dashboard pairing code failed:', msg);
+          const friendly = msg === 'timeout'
+            ? 'Pairing code එක ගන්න වෙලා ගියා (timeout) — bot එක restart වෙලාද බලලා ආපහු try කරන්න.'
+            : /connection closed|not open|stream/i.test(msg)
+              ? 'WhatsApp connection එක තාම ready නැහැ — ටිකක් ඉඳලා ආපහු try කරන්න.'
+              : 'Pairing code එක ගන්න බැරි වුණා: ' + msg;
+          return sendJson(res, 500, { error: friendly });
+        }
       }
       if (url.pathname === '/api/orders') {
         return sendJson(res, 200, { orders: ordersStore.orders.slice().reverse() });
@@ -1332,7 +1365,7 @@ async function startBot() {
       try {
         const pairNum = (CONFIG.PAIR_NUMBER || CONFIG.BOT_NUMBER).replace(/[^0-9]/g, '');
         const code = await sock.requestPairingCode(pairNum);
-        lastPairingCode = code; // shown on the dashboard too
+        lastPairingCode = code; lastPairingCodeAt = Date.now(); lastPairingNumber = pairNum; // shown on the dashboard too
         console.log(`\n🔑 Pairing code for ${pairNum}: ${code}\nWhatsApp > Linked Devices > Link with phone number instead\n`);
       } catch (e) { console.error('Pairing code failed:', e.message); }
     }, 3000);
@@ -1351,7 +1384,7 @@ async function startBot() {
     if (qr) lastQrString = qr; // dashboard shows this QR as an image
     if (qr && !CONFIG.PAIR_NUMBER) { console.log('\n📷 Scan this QR with the BOT number WhatsApp (Linked Devices):'); qrcode.generate(qr, { small: true }); }
     if (connection === 'open') {
-      botConnected = true; lastQrString = null; lastPairingCode = null;
+      botConnected = true; lastQrString = null; lastPairingCode = null; lastPairingCodeAt = null; lastPairingNumber = null;
       const pairedNum = sock.user && sock.user.id ? normalizeNumber(sock.user.id.split(':')[0].split('@')[0]) : '';
       console.log(`✅ ${CONFIG.BOT_NAME} connected on ${pairedNum || CONFIG.BOT_NUMBER}`);
       if (pairedNum && pairedNum !== normalizeNumber(CONFIG.BOT_NUMBER)) {

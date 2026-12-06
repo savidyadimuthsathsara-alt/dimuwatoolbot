@@ -24,7 +24,9 @@
 1. Files 2 panel එකට upload කරන්න.
 2. Terminal එකේ: `npm install`
 3. `npm start`
-4. **Pair කරන්න:** Terminal එකේ QR එකක් එනවා → 0740325746 WhatsApp එකෙන් **Linked Devices → Link a device** → QR scan කරන්න.
+4. **Pair කරන්න (විදි 3ක්):**
+   - **Dashboard එකෙන්ම (ලේසිම):** Bot එක start කරලා dashboard එක open කරන්න → **📱 Pair Bot** card එකේ number එක (0740325746) දාලා **"🔑 Pair Code ගන්න"** ඔබන්න → එන code එක WhatsApp එකේ **Linked Devices → Link with phone number instead** එකෙන් දාන්න. QR එකත් dashboard එකේම පේනවා — scan කරලත් pair කරන්න පුළුවන්. (යට "Dashboard එකෙන් Pair කරන විදිහ" බලන්න)
+   - Terminal එකේ QR එකක් එනවා → 0740325746 WhatsApp එකෙන් **Linked Devices → Link a device** → QR scan කරන්න.
    - Pairing code ඕන නම්: `PAIR_NUMBER=94740325746 npm start` → code එක WhatsApp එකේ "Link with phone number instead" එකෙන් දාන්න.
 5. "✅ DIMUWA PREMIUM TOOL SERVICE connected" ආවම හරි.
 
@@ -69,7 +71,7 @@ hi / menu → භාෂාව [සිංහල | English]
 
 - **Open කරන්න:** browser එකේ `http://<server IP>:3000` ගිහින්, password එක දාන්න (`CONFIG.DASHBOARD_PASSWORD` — ⚠️ "CHANGE_ME" එකෙන් වෙනස් කරන්න).
 - **බලන්න පුළුවන් දේවල්:**
-  - Bot status එක (Connected ද නැද්ද), bot number එක, pair වෙලා නැත්තම් QR එක / pairing code එක dashboard එකේම පේනවා
+  - Bot status එක (Connected ද නැද්ද), bot number එක, pair වෙලා නැත්තම් QR එක / pairing code එක dashboard එකේම පේනවා — **pairing code එක dashboard එකෙන්ම ගන්නත් පුළුවන්** (යට බලන්න)
   - **Orders ඔක්කොම** — Order ID, **Date & Time**, customer number + නම, items + prices, details, Total, payment proof එක (screenshot එක owner WhatsApp එකට forward වෙනවා), status එක, Paid/Delivered dates
   - Order status එක dashboard එකෙන්ම වෙනස් කරන්න පුළුවන් (Paid / Processing / Delivered බටන් — customer ටත් notification යනවා)
   - Status / date / search එකෙන් orders filter කරන්න පුළුවන්
@@ -79,12 +81,27 @@ hi / menu → භාෂාව [සිංහල | English]
 - Dashboard එක තත්පර 15කට වරක් auto-refresh වෙනවා.
 - ⚠️ **සටහන:** Dashboard එක සම්පූර්ණයෙන්ම වැඩ කරන්නේ bot එක panel එකේ run වෙලා තියෙනකොට විතරයි (orders data server එකෙන් load වෙනවා). `index.html` file එක විතරක් open කළොත් design එකයි logo එකයි පේනවා, ඒත් orders/data පේන්නේ නැහැ — ඒක සාමාන්‍යයි.
 
+## 🔐 Dashboard එකෙන් Pair කරන විදිහ
+
+Bot එක pair වෙලා නැත්තම්, terminal එකට යන්නේ නැතුව dashboard එකෙන්ම pair කරන්න පුළුවන්:
+
+1. Panel එකේ bot එක start කරන්න (`npm start`) — **මුලින්ම මේක කරන්න**, නැත්තම් code එක ගන්න බැහැ.
+2. Dashboard එක open කරලා password එක දාන්න.
+3. **📱 Pair Bot** card එකේ bot number එක බලන්න (0740325746 කියලා දාලා තියෙනවා — වෙනස් කරන්න ඕන නම් edit කරන්න පුළුවන්).
+4. **"🔑 Pair Code ගන්න"** බටන් එක ඔබන්න → ලොකු අකුරෙන් pairing code එක එනවා. **"📋 Copy Code"** එකෙන් copy කරගන්නත් පුළුවන්.
+5. Phone එකේ WhatsApp → **Settings → Linked Devices → Link a device → Link with phone number instead** → code එක දාන්න.
+6. Pair වුණාම dashboard එකේ කොළ පාටින් **"✅ Bot Connected: 0740325746"** කියලා පේනවා (තත්පර 15කින් auto-refresh වෙනවා).
+
+> Code එක විනාඩි කීපයකින් expire වෙනවා — එහෙම වුණොත් ආපහු **"Pair Code ගන්න"** ඔබලා අලුත් code එකක් ගන්න.
+> QR එකෙන් pair කරන්න ඕන නම් ඒකත් Pair Bot card එකේම පහළ පේනවා — WhatsApp එකෙන් scan කරන්න.
+> ⚠️ Bot එක already pair වෙලා තියෙනවා නම් code එකක් එන්නේ නැහැ — ආපහු pair කරන්න ඕන නම් `session` folder එක delete කරලා bot එක restart කරන්න.
+
 ## 🚂 Railway එකේ Host කරන විදිහ (live link එකෙන් dashboard එක)
 
 1. **Files upload කරන්න:** Railway project එකට files 3ම දාන්න — `index.js`, `package.json`, `index.html`.
 2. **Start command:** `node index.js` (package.json එකේ `"start": "node index.js"` තියෙනවා — Railway ඒක auto ගන්නවා; ඕන නම් Settings එකෙන් Start Command එක විදිහටත් දාන්න පුළුවන්).
 3. **Live link එක ගන්න:** Railway → ඔයාගේ service එක → **Settings → Networking → Generate Domain** ඔබන්න. එතකොට `xxx.up.railway.app` වගේ live link එකක් හම්බෙනවා — **dashboard එක open වෙන්නේ ඒ link එකෙන්**. Password එක: `CHANGE_ME` (index.js එකේ `CONFIG.DASHBOARD_PASSWORD` එකෙන් ඔයාගේ එකකට වෙනස් කරන්න).
-4. **Pair කරන්න:** Live link එකෙන් dashboard එක open කළාම QR එක / pairing code එක එතනම පේනවා — 0740325746 WhatsApp එකෙන් **Linked Devices → Link a device** කරලා pair කරන්න. Dashboard එකෙන්ම orders, reports ඔක්කොම බලන්න පුළුවන්.
+4. **Pair කරන්න:** Live link එකෙන් dashboard එක open කරලා **📱 Pair Bot** card එකෙන් **"🔑 Pair Code ගන්න"** ඔබන්න → code එක 0740325746 WhatsApp එකේ **Linked Devices → Link with phone number instead** එකෙන් දාන්න (QR එක scan කරලත් පුළුවන්). Dashboard එකෙන්ම orders, reports ඔක්කොම බලන්න පුළුවන්.
    > ⚠️ **සටහන:** Railway එකේ filesystem එක redeploy කළාම reset වෙන්න පුළුවන් — එතකොට `session/` එකයි `data.json` එකයි (orders) නැති වෙලා ආපහු pair කරන්න වෙයි. Railway එකේ **Volume** එකක් attach කරන්න පුළුවන් නම් session එකයි data.json එකයි ඒකේ තියාගන්න එක හොඳයි.
 
 ## Test checklist (pair කළාම)

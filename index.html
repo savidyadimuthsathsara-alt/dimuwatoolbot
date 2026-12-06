@@ -197,6 +197,14 @@
   .pairing-box { margin-top: 6px; min-height: 90px; padding: 20px; border-radius: 16px; background: rgba(0,0,0,.5); border: 1px dashed rgba(255,255,255,.2); display: flex; align-items: center; justify-content: center; flex-direction: column; text-align: center; }
   .pairing-code { font-size: 32px; letter-spacing: 8px; font-weight: 900; color: #f5c542; text-shadow: 0 0 25px rgba(245,197,66,.6); }
   .qr-box img { width: min(240px, 100%); background: #fff; padding: 14px; border-radius: 20px; box-shadow: 0 10px 40px rgba(0,0,0,.6); }
+  .pair-form { margin-bottom: 16px; }
+  .pair-result { margin-bottom: 16px; padding: 18px; border-radius: 16px; background: rgba(0,0,0,.5); border: 1px solid rgba(245,197,66,.35); text-align: center; }
+  .pair-result .pairing-code { margin: 8px 0 12px; }
+  .pair-steps { text-align: left; color: #bbb; font-size: 12.5px; line-height: 1.8; margin-top: 12px; padding-left: 18px; }
+  .pair-steps b { color: #fff; }
+  .pair-error { color: #ff6478; font-size: 13px; line-height: 1.6; margin-top: 10px; }
+  .pair-note { color: #888; font-size: 11.5px; line-height: 1.6; margin-top: 10px; }
+  .connected-box { padding: 20px; border-radius: 16px; background: rgba(0,255,136,.08); border: 1px solid rgba(0,255,136,.4); text-align: center; color: #7dffa9; font-weight: 800; font-size: 15px; box-shadow: 0 0 25px rgba(0,255,136,.12); }
 
   /* ===== Details / settings rows — old dashboard style ===== */
   .details { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 12px; }
@@ -325,8 +333,28 @@
       <div class="section-title"><h2>🔐 Bot Connection</h2><span>Pair your WhatsApp account</span></div>
       <div class="grid">
         <div class="card">
-          <h3>📱 Pairing / QR</h3>
-          <p class="card-description">Bot එක connect වෙලා නැත්තම් QR එක හරි pairing code එක හරි මෙතන පේනවා.</p>
+          <h3>📱 Pair Bot</h3>
+          <p class="card-description">Bot එක pair වෙලා නැත්තම්, මෙතනින්ම pairing code එකක් අරගෙන WhatsApp එකෙන් pair කරන්න පුළුවන්. QR එකත් පහළ පේනවා.</p>
+          <div id="pairConnected" class="connected-box hidden">✅ Bot Connected: <span id="pairConnectedNum">-</span></div>
+          <div id="pairForm" class="pair-form">
+            <div class="input-group">
+              <label for="pairNum">Bot WhatsApp Number එක</label>
+              <input id="pairNum" value="0740325746" placeholder="0740325746" inputmode="tel" autocomplete="tel">
+            </div>
+            <button class="btn primary" id="pairBtn" onclick="getPairCode()" style="width:100%;padding:14px">🔑 Pair Code ගන්න</button>
+            <p class="pair-note">Code එක ගන්න කලින් bot එක panel එකේ run වෙලා තියෙන්න ඕන. Code එක විනාඩි කීපයකින් expire වෙනවා — එහෙම වුණොත් ආපහු ගන්න.</p>
+          </div>
+          <div id="pairResult" class="pair-result hidden">
+            <p style="color:#bbb;font-size:13px">ඔයාගේ pairing code එක:</p>
+            <div class="pairing-code" id="pairCodeText">--------</div>
+            <button class="btn gold" onclick="copyPairCode()">📋 Copy Code</button>
+            <ol class="pair-steps">
+              <li>Phone එකේ <b>WhatsApp</b> open කරන්න</li>
+              <li><b>Settings → Linked Devices → Link a device</b> යන්න</li>
+              <li><b>Link with phone number instead</b> ඔබලා, උඩ code එක දාන්න</li>
+            </ol>
+            <p class="pair-error hidden" id="pairError"></p>
+          </div>
           <div class="pairing-box"><div id="qr" class="muted">Loading…</div></div>
         </div>
         <div class="card">
@@ -508,6 +536,71 @@ function updateStatusUI(st){
   $("detailBusiness").textContent = st.businessName || 'DIMUWA PREMIUM TOOL SERVICE';
   $("detailUptime").textContent = (st.uptimeMin || 0) + ' min';
 }
+const fmtLocal = (n) => { n = String(n || ''); return (n.startsWith('94') && n.length === 11) ? '0' + n.slice(2) : n; };
+let pairInputInit = false;
+let currentPairCode = '';
+function renderPairing(st){
+  const qr = $('qr');
+  if (!pairInputInit && st.botNumber) { $('pairNum').value = fmtLocal(st.botNumber); pairInputInit = true; }
+  if (st.connected) {
+    $('pairForm').classList.add('hidden');
+    $('pairResult').classList.add('hidden');
+    $('pairConnected').classList.remove('hidden');
+    $('pairConnectedNum').textContent = fmtLocal(st.botNumber);
+    qr.innerHTML = '<div><span class="badge b-delivered" style="font-size:13px;padding:6px 14px">✅ Bot connected — pair වෙලා තියෙනවා</span></div>';
+    return;
+  }
+  $('pairForm').classList.remove('hidden');
+  $('pairConnected').classList.add('hidden');
+  if (st.pairingCode) {
+    currentPairCode = st.pairingCode;
+    $('pairCodeText').textContent = st.pairingCode;
+    $('pairError').classList.add('hidden');
+    $('pairResult').classList.remove('hidden');
+  }
+  if (st.qrDataUrl) qr.innerHTML = '<div class="qr-box"><p style="margin-bottom:12px">නැත්තම් Bot number එකේ WhatsApp එකෙන් <b>Linked Devices → Link a device</b> ගිහින් මේ QR එක scan කරන්න:</p><img src="' + st.qrDataUrl + '" alt="Pairing QR"></div>';
+  else if (!st.pairingCode) qr.innerHTML = 'Bot එක තාම connect වෙලා නැහැ. උඩින් Pair Code එකක් ගන්න, නැත්තම් QR එක එනකම් ටිකක් ඉන්න.';
+  else qr.innerHTML = 'QR එක තාම නැහැ — උඩ pairing code එක පාවිච්චි කරන්න.';
+}
+async function getPairCode(){
+  const num = $('pairNum').value.trim();
+  const btn = $('pairBtn');
+  if (!num) { toast('Number එක දාන්න', 'error'); return; }
+  btn.disabled = true; btn.innerHTML = '<span class="spinner"></span>Code එක ගන්නවා…';
+  try {
+    const data = await api('/api/pair', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ number: num }) });
+    if (data.connected) { toast('Bot එක already connected ✅', 'success'); loadAll(); return; }
+    if (data.code) {
+      currentPairCode = data.code;
+      $('pairCodeText').textContent = data.code;
+      $('pairError').classList.add('hidden');
+      $('pairResult').classList.remove('hidden');
+      toast('Pairing code එක හම්බුණා 🔑', 'success');
+    } else {
+      $('pairResult').classList.remove('hidden');
+      $('pairCodeText').textContent = '--------';
+      const err = $('pairError'); err.textContent = '⚠️ ' + (data.error || 'Code එක ගන්න බැරි වුණා — ආපහු try කරන්න.'); err.classList.remove('hidden');
+      toast('Pairing code එක ගන්න බැරි වුණා', 'error');
+    }
+  } catch(e) {
+    if (String(e.message) === '401') { logout(); return; }
+    $('pairResult').classList.remove('hidden');
+    const err = $('pairError'); err.textContent = '⚠️ Bot එක run වෙලා නැහැ වගේ — panel එකේ bot එක start කරලා ආපහු try කරන්න.'; err.classList.remove('hidden');
+    toast('Bot එකට connect වෙන්න බැරි වුණා', 'error');
+  } finally {
+    btn.disabled = false; btn.innerHTML = '🔑 Pair Code ගන්න';
+  }
+}
+async function copyPairCode(){
+  const code = currentPairCode || $('pairCodeText').textContent.trim();
+  if (!code || code === '--------') { toast('Copy කරන්න code එකක් නැහැ', 'error'); return; }
+  try { await navigator.clipboard.writeText(code); toast('Code එක copy වුණා 📋', 'success'); }
+  catch(e) {
+    const ta = document.createElement('textarea'); ta.value = code; document.body.appendChild(ta);
+    ta.select(); try { document.execCommand('copy'); toast('Code එක copy වුණා 📋', 'success'); } catch(_) { toast('Copy කරන්න බැරි වුණා — code එක අතින් type කරන්න', 'error'); }
+    document.body.removeChild(ta);
+  }
+}
 async function loadAll(){
   try {
     const [st, orders, reports, ignored, stock] = await Promise.all([
@@ -515,11 +608,7 @@ async function loadAll(){
     ]);
     ORDERS = orders.orders || []; REPORTS = reports.reports || [];
     updateStatusUI(st);
-    const qr = $('qr');
-    if (st.connected) qr.innerHTML = '<div><span class="badge b-delivered" style="font-size:13px;padding:6px 14px">✅ Bot connected — pair වෙලා තියෙනවා</span></div>';
-    else if (st.qrDataUrl) qr.innerHTML = '<div class="qr-box"><p style="margin-bottom:12px">Bot number එකේ WhatsApp එකෙන් <b>Linked Devices → Link a device</b> ගිහින් මේ QR එක scan කරන්න:</p><img src="' + st.qrDataUrl + '" alt="Pairing QR">' + (st.pairingCode ? '<p style="margin-top:12px">Pairing code:</p><div class="pairing-code">' + esc(st.pairingCode) + '</div>' : '') + '</div>';
-    else if (st.pairingCode) qr.innerHTML = '<div><p style="margin-bottom:10px">Pairing code එක WhatsApp → Linked Devices → <b>Link with phone number instead</b> එකෙන් දාන්න:</p><div class="pairing-code">' + esc(st.pairingCode) + '</div></div>';
-    else qr.innerHTML = 'Bot එක තාම connect වෙලා නැහැ. QR එක panel terminal එකේ බලන්න, නැත්තම් ටිකක් ඉඳලා Refresh ඔබන්න.';
+    renderPairing(st);
     $('stOrders').textContent = ORDERS.length;
     $('stPending').textContent = ORDERS.filter(o => o.status === 'Pending Payment').length;
     $('stPaid').textContent = ORDERS.filter(o => o.status === 'Paid').length;
