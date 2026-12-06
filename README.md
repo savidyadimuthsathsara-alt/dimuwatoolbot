@@ -4,7 +4,9 @@
 
 ⚠️ මේ bot එක තාම **live test කරලා නැහැ** — pair කරලා test කරන්න ඕන.
 ⚠️ **Menu විදිහ (2026-12-06 update):** WhatsApp buttons phone එකේ පේන්නේ නැති නිසා (WhatsApp Web එකේ "This message couldn't load" කියලා වැටුණා) දැන් හැම menu එකම **plain numbered TEXT** විදිහට යනවා — customer අංකය type කරලා එවනවා (උදා: `1` = සිංහල). Logo image එක welcome එකේ එහෙමම එනවා. Buttons ඕන නම් `CONFIG.USE_BUTTONS = true` කරන්න (default: `false`).
+⚠️ **List menu / "Options" බටන් එක (2026-12-06 update 3):** දැන් menu ටික WhatsApp **list message** එකක් විදිහට යනවා — message එකේ යටින් **Options** (සිංහල: **තෝරන්න**) බටන් එකක් එනවා, ඒක ඔබුවාම list එකක් open වෙලා customer ට තෝරන්න පුළුවන් (අනිත් bot ලගේ වගේම). මේක පරණ native-flow buttons නෙවෙයි — ඒවා phone එකේ පෙනුණේ නැහැ. WhatsApp list එකකට rows **10කට** වඩා දාන්න බැරි නිසා: භාෂාව, order/report තේරීම, main menu, item actions (Order/Back/Menu) වගේ පොඩි menu list විදිහට යනවා; **Products (21) / All (49)** වගේ ලොකු list කලින් වගේම එකපාර numbered TEXT විදිහට යනවා. අංකය/නම type කරලත් කලින් වගේම වැඩ කරනවා. **Test කරන්න:** phone එකෙන් bot ට message එකක් එවලා, **Options ඔබලා** list එකෙන් එකක් තෝරලා bot එක reply කරනවද බලන්න. List එක phone එකේ පේන්නේ නැත්තම් `index.js` එකේ `CONFIG.USE_LISTS = false` කරන්න — එතකොට හැම menu එකම numbered TEXT විදිහට යනවා.
 ⚠️ **Word navigation (2026-12-06 update 2):** අංක දන්නේ නැති customers ලට **නම හරි වචනය හරි type කරලත්** යන්න පුළුවන් — උදා: `සිංහල` / `english`, `order` / `ගන්න` / `report`, `products` / `boost` / `track`, product නම (`netflix`, `gemini`, `tik tok`), item නම, `paid` / `ගෙව්වා`, `ආපහු` / `back`, `menu`. තේරෙන්නේ නැති දෙයක් එව්වොත් bot එක නිශ්ශබ්ද වෙන්නේ නැතුව ඉන්න menu එකම ආපහු එවනවා. "netflix price කීයද?" වගේ ප්‍රශ්න වලට කලින් වගේම උත්තර දෙනවා.
+⚠️ **Pause + අලුත් design + sharp logo (2026-12-06 update 4):** (1) **Bot එක chat එකක තාවකාලිකව නවත්තන්න පුළුවන්** — ඔයා phone එකෙන් customer කෙනෙක්ට manual reply කළාම ඒ chat එකේ bot එක **පැය 3කට auto pause** වෙනවා (නිශ්ශබ්දවම); customer `off`/`stop` එව්වත් pause වෙනවා (notice එකක් යනවා); `start` එව්වම ආපහු පටන් ගන්නවා, නැත්තම් පැය 3කින් auto start වෙනවා. යට "⏸️ Bot එක තාවකාලිකව නවත්තන්න" බලන්න. (2) Bot messages වලට **අලුත් premium design** එකක් දැම්මා (✨ headers, ━━━ dividers, organized sections, යටින් website link + business name footer එක). (3) Logo එක **1024px sharp** version එකකට මාරු කළා (කලින් 512px බොඳ වෙලා තිබ්බේ).
 
 ## Upload කරන්න ඕන files (3යි විතරයි)
 
@@ -38,6 +40,7 @@
 - `CONFIG.AI_API_KEY` — optional (AI chat + voice සඳහා; නැත්තම් keyword answers විතරයි)
 - `CONFIG.TEAM_NUMBERS` — notifications යන තව numbers (ඕන නම්)
 - `CONFIG.IGNORED_NUMBERS` — 🚫 bot එක වැඩ නොකරන numbers (personal / family numbers මෙතන දාන්න, උදා: `['9477xxxxxxx']`)
+- `CONFIG.PAUSE_HOURS` — ⏸️ bot එක chat එකක තාවකාලිකව pause වෙන පැය ගණන (default: 3)
 
 ## 🚫 Bot එක වැඩ නොකරන numbers (personal / family)
 
@@ -52,6 +55,23 @@
 > Number එක 07xxxxxxxx විදිහටත්, 94xxxxxxxxx විදිහටත් දෙන්න පුළුවන්. `.off` කරපු numbers `data.json` එකේ save වෙනවා (bot එක restart කළත් තියෙනවා).
 > ⚠️ ඔයාගේ owner number එක (0740325746) off කරන්න බැහැ — ඒකට හැමවෙලේම වැඩ කරනවා.
 > Group chats වලටත් bot එක කවදාවත් reply කරන්නේ නැහැ — private chats වලට විතරයි.
+
+## ⏸️ Bot එක තාවකාලිකව නවත්තන්න (Pause — පැය 3)
+
+සාමාන්‍ය chat එකක් යන අතරේ bot menus සැරෙන් සැරේ එන එක නවත්තන්න, bot එක **chat එක ගානේ තාවකාලිකව pause** කරන්න පුළුවන්. Pause වෙලා තියෙන chat එකක bot එක කිසිම message එකක් යවන්නේ නැහැ (menus, reminders මුකුත් නැහැ). Order එකක් මැදදි pause වුණොත් ඒ විස්තර නැති වෙන්නේ නැහැ — ආපහු start කළාම එතනින්ම ඉදිරියට යනවා.
+
+**Pause වෙන විදි 3ක්:**
+1. **ඔයා manual reply කළාම (auto):** ඔයා phone එකෙන් customer කෙනෙක්ට සාමාන්‍ය reply එකක් type කළාම, ඒ chat එකේ bot එක **පැය 3කට auto pause** වෙනවා — කිසිම notice එකක් යන්නේ නැහැ (නිශ්ශබ්දයි). Bot එකම යවපු messages වලට pause වෙන්නේ නැහැ.
+2. **Customer `off` එව්වම:** customer `off` / `stop` / `bot off` / `ඕෆ්` කියලා එව්වොත් bot එක එක පාරක් notice එකක් යවනවා: *"⏸️ Bot එක තාවකාලිකව නවත්තලා තියෙනවා. ආයේ ඕන නම් start කියලා එවන්න. නැත්තම් පැය 3කින් auto පටන් ගන්නවා."* ඊට පස්සේ නිශ්ශබ්දයි.
+3. **ඔයාගේ command එකෙන්:** self-chat එකේ `.pause 0771234567` — ඒ number එකේ chat එක pause කරන්න. `.resume 0771234567` — ආපහු start කරන්න.
+
+**ආපහු start වෙන විදි:**
+- Customer `start` (හරි `පටන්`) කියලා එව්වම **එවලේම** ආපහු පටන් ගන්නවා (welcome/menu එක එනවා)
+- නැත්තම් **පැය 3කින් auto** start වෙනවා (`CONFIG.PAUSE_HOURS` එකෙන් පැය ගණන වෙනස් කරන්න පුළුවන්)
+
+> Pause කරපු chats `data.json` එකේ save වෙනවා — bot එක restart කළත් pause එක තියෙනවා (පැය 3 ඉවර වෙනකම්).
+> මේක `.off` (permanent off) එකෙන් වෙනස් — pause එක තාවකාලිකයි, `.off` එක `.on` කරනකම්ම off.
+> `.status` command එකෙන් දැන් pause වෙලා තියෙන chats ගණනත් පේනවා.
 - `EMBEDDED_STOCK` — auto-delivery keys දාන්නේ මෙතන (item නම → keys list එක)
 - Price එකක් වෙනස් කරන්න: `CATALOG` එකේ ඒ item එකේ `price` එක වෙනස් කරන්න
 
@@ -70,7 +90,7 @@ hi / menu → භාෂාව [සිංහල | English]
 
 - Website එකෙන් එන "ORDER:" messages වලට කෙලින්ම ස්තූතියි + payment details යනවා.
 - හැම order එකකටම ID එකක් තියෙනවා (උදා: `DMW-1001`) — Track Order එකෙන් status බලන්න පුළුවන්.
-- ඔයාගේ commands: bot එක ඔයාගේම number එකේ (0740325746) නිසා, commands දාන්නේ ඔයාගේම phone එකෙන් **"Message yourself" self-chat එකේ** type කරලා: `.ping` `.status` `.orders` `.paid DMW-xxxx` `.processing DMW-xxxx` `.delivered DMW-xxxx` `.sold <item නම>` `.off <number>` `.on <number>` `.offlist` (customer chat එකක command එකක් type කළොත් වැඩ කරන්නේ නැහැ — customer ට පේන්නේ නැති වෙන්න)
+- ඔයාගේ commands: bot එක ඔයාගේම number එකේ (0740325746) නිසා, commands දාන්නේ ඔයාගේම phone එකෙන් **"Message yourself" self-chat එකේ** type කරලා: `.ping` `.status` `.orders` `.paid DMW-xxxx` `.processing DMW-xxxx` `.delivered DMW-xxxx` `.sold <item නම>` `.off <number>` `.on <number>` `.offlist` `.pause <number>` `.resume <number>` (customer chat එකක command එකක් type කළොත් වැඩ කරන්නේ නැහැ — customer ට පේන්නේ නැති වෙන්න)
 - ⚠️ **Website එක:** bot එක දැන් 0740325746 එකේ නිසා, website එකේ order button එකත් **0740325746** එකටම යන්න ඕන (`orderWa` setting එක 0740325746 කරන්න — website HTML එකේ වෙනම වෙනස් කරන්න ඕන දෙයක්)
 - ⚠️ මේක ඔයාගේ personal number එක නිසා, පවුලේ අයගේ / personal chats වලට bot එක reply නොකරන්න ඒ numbers `.off` කරන්න (යට බලන්න)
 ## 🖥️ Dashboard (index.html — අලුත් එක)
@@ -127,3 +147,9 @@ Bot එක pair වෙලා නැත්තම්, terminal එකට යන්
   - පළවෙනි message එක විදිහට `netflix` එව්වම Netflix poster එකයි items ටිකයි (price + delivery + warranty) කෙලින්ම එනවද, item අංකය එවලා `ගන්න` කියලා order කරන්න පුළුවන්ද බලන්න
   - නිකම් වචනයක් (උදා: `xyz`) එව්වම භාෂා දෙකෙන්ම "අලුත් Order එකක් දාන්න / පැමිණිල්ලක් Report කරන්න" තේරීම එනවද, `1` තේරුවාම භාෂාව අහලා shop එකට යනවද, `2` තේරුවාම භාෂාව අහලා report එකට යනවද බලන්න
 - [ ] `.off <ඔයාගේ අනිත් number එක>` කරලා ඒ number එකෙන් message එකක් එවලා bot එක නිශ්ශබ්දද බලන්න, ඊට පස්සේ `.on` කරන්න
+- [ ] **List menu ("Options" බටන් එක) test කරන්න** — වෙන phone එකකින් `hi` එවලා, message එකේ යටින් **Options / තෝරන්න** බටන් එක පේනවද බලන්න. බටන් එක ඔබලා list එකෙන් භාෂාවක් තෝරලා bot එක ඊළඟ menu එක එවනවද බලන්න. Main menu එකෙයි item detail එකෙයි (Order / Return to Previous Menu / Return to Main Menu) list එක වැඩද බලන්න. Products (21) list එක numbered TEXT විදිහටම එන්න ඕන. **List එක පේන්නේ නැත්තම්** `CONFIG.USE_LISTS = false` කරන්න (text menu විතරයි)
+- [ ] **Pause test කරන්න:**
+  - වෙන phone එකකින් `off` එවලා pause notice එක එනවද, ඊට පස්සේ message එව්වත් bot එක නිශ්ශබ්දද බලන්න. `start` එව්වම ආපහු menu එක එනවද බලන්න
+  - ඔයාගේ phone එකෙන් (0740325746) test chat එකට සාමාන්‍ය reply එකක් type කරලා, ඊට පස්සේ අනිත් phone එකෙන් message එවලා bot එක නිශ්ශබ්දද බලන්න (manual takeover pause). `start` එව්වම ආපහු වැඩද බලන්න
+  - `.pause <test number එක>` / `.resume <test number එක>` commands වැඩද බලන්න
+- [ ] **අලුත් design + logo බලන්න** — welcome එකේ ✨ header, ━━━ dividers, footer එක (website + business name) පේනවද, logo එක දැන් sharp ද (බොඳ නැද්ද) බලන්න. Item detail එකේයි order summary එකේයි design එක බලන්න
