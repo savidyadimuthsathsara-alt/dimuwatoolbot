@@ -2,11 +2,16 @@
 
 වෙනම WhatsApp Shop Bot එකක්. Customers ලට WhatsApp chat එක ඇතුළෙම බටන් ඔබලා products බලලා order කරන්න පුළුවන්.
 
+💳 **Payment fix (2026-12-13 — build `payment-fix-2026-12-13`):** (1) Payment method තෝරන එක (1. Bank Transfer / 2. Ez Cash / 3. Binance) දැන් **මුලින්ම plain TEXT එකක් විදිහට** යනවා, buttons ඊට පස්සේ bonus එකක් විදිහට — buttons පෙනුනේ නැත්තම් අංකය (1/2/3) හරි `bank` / `ez cash` / `binance` හරි type කරන්න. Console එකේ `🤖 SHOP BOT BUILD: payment-fix-2026-12-13` සහ order එකකදී `💳 [PAYMETHOD] shown to ...` log එක පේන්න ඕන — නැත්තම් පරණ build එකයි run වෙන්නේ. (2) Slip step එකේ **text/voice/sticker එව්වට payment එක ලැබුණා කියන්නේ නැහැ** — slip එක photo එකක් හරි PDF එකක් හරි එවන්න කියනවා. Photo/PDF slip එකක් ආවොත් විතරයි "✅ Payment එක ලැබුණා, මෙය නිරීක්ෂණයට යවා ඇත" කියන්නේ.
+
 ⚠️ මේ bot එක තාම **live test කරලා නැහැ** — pair කරලා test කරන්න ඕන.
+🔘 **Buttons (2026-12-13 අලුත් — gifted-btns):** Dimuth ගේ පරණ bot එකේ වැඩ කරපු button method එක (`gifted-btns`) දැම්මා. Language / order-report / payment method / order actions වගේ **options 3ක් හරි අඩු menus වලට buttons** එනවා. Message එකේ numbered options ටිකත් තියෙනවා — buttons පේන්නේ නැති phone එකක වුණත් **අංකය හරි වචනය හරි type කරලා** වැඩ කරන්න පුළුවන්. Products 21 / All / items / packages / main menu වගේ ලොකු lists තාම numbered TEXT විදිහටමයි. Buttons ඕන නැත්තම් `CONFIG.USE_BUTTONS = false` කරන්න.
+**Buttons test එක:** අලුත් zip එක upload කරලා `npm install` කරලා restart කරන්න (අලුත් `gifted-btns` package එක install වෙන්න ඕන). Console එකේ `🤖 SHOP BOT BUILD: gifted-buttons-2026-12-13 (USE_BUTTONS=true, ..., gifted-btns=loaded)` පේන්න ඕන. වෙන phone එකකින් `hi` එවලා: (1) සිංහල/English buttons පේනවද, tap කළාම ඊළඟ menu එක එනවද, (2) order/report buttons, (3) item එකක් අරන් Order button එක, (4) payment method buttons (Bank/Ez Cash/Binance) tap කරලා details එනවද බලන්න. Buttons පෙනුණේ නැත්තම් අංකය type කරලා වැඩ කරනවද කියලත් බලන්න.
 ⚠️ **Menu විදිහ (2026-12-06 update):** WhatsApp buttons phone එකේ පේන්නේ නැති නිසා (WhatsApp Web එකේ "This message couldn't load" කියලා වැටුණා) දැන් හැම menu එකම **plain numbered TEXT** විදිහට යනවා — customer අංකය type කරලා එවනවා (උදා: `1` = සිංහල). Logo image එක welcome එකේ එහෙමම එනවා. Buttons ඕන නම් `CONFIG.USE_BUTTONS = true` කරන්න (default: `false`).
-⚠️ **List menu / "Options" බටන් එක (2026-12-06 update 3/5, update 6 එකේ වෙනස් කළා):** පරණ list message එක PC/WhatsApp Web එකේ පෙනුණට **Android phone එකේ පෙනුණේ නැහැ** (2026-12-06 test). ඒ නිසා දැන් Options list එක **native-flow single_select** විදිහට යවනවා (screenshot එකේ bot එකේ වගේ — phone එකේ පේන්න ඕන විදිහ), ඒක fail වුණොත් පරණ list message එක (Web). කොහොම වුණත් හැම menu එකකම **මුලින්ම numbered TEXT menu එක යනවා** (හැම phone එකකම පේනවා), ඊට පස්සේ bonus එකක් විදිහට **Options** (සිංහල: **තෝරන්න**) බටන් එක තියෙන list එකත් යනවා (rows 10ට අඩු menu වලට විතරයි — WhatsApp list limit එක). Phone එකේ list එක පෙනුණේ නැත්තත් text menu එකෙන් අංකය/නම type කරලා යන්න පුළුවන්. Messages දෙකක් එන එක ඕන නැත්තම් `index.js` එකේ `CONFIG.USE_LISTS = false` කරන්න — එතකොට text menu එක විතරයි යන්නේ. **Products (21) / All (49)** වගේ ලොකු list එකපාර numbered TEXT විදිහටම යනවා (next/page නැහැ).
+⚠️ **Poll debug (2026-12-06 update 8):** Poll එක phone එකෙත් PC එකෙත් පෙනුණේ නැති නිසා දැන් panel console එකේ **[POLL] log lines** පේනවා — poll එක යවනකොට `[POLL] sending to ...`, හරි නම් `[POLL] ✅ sent ... id=...`, fail නම් `[POLL] ❌ send FAILED: <error>` කියලා පේනවා. Bot එක start වෙනකොට `🤖 SHOP BOT BUILD: poll-debug-2026-12-06` කියලා log එකක් එනවා — ඒක පේන්නේ නැත්තම් panel එකේ තාම **පරණ index.js එකයි** run වෙන්නේ (අලුත් zip එක දාලා restart කරන්න). **`.polltest`** කියලා owner command එකක් දැම්මා — ඔයාගේ number එකෙන් (self-chat එකේ හරි ඕන private chat එකක හරි) `.polltest` type කළාම bare "Test Poll" එකක් යවලා, හරි නම් "✅ Poll test sent!" කියලයි, fail නම් error එකයි chat එකේම පේනවා. Poll එක එතන පේනවා නම් menu polls ත් වැඩ කරන්න ඕන; `.polltest` එකේ poll එකත් පේන්නේ නැත්තම් console එකේ `[POLLTEST]` log එක බලන්න.
+⚠️ **Poll menu (2026-12-06 update 7 — Dimuth හොයාගත්තු විසඳුම #1):** Buttons/lists phone එකේ පෙනුණේ නැති නිසා (list එක PC/Web එකේ විතරයි පෙනුණේ) දැන් tappable bonus එක **WhatsApp Poll** එකක් — Poll එක Official API නැතුව **phone (Android/iOS) + PC දෙකේම** tap කරන්න පුළුවන්. හැම menu එකකම **මුලින්ම numbered TEXT menu එක යනවා** (හැම phone එකකම පේනවා — TEXT FIRST), ඊට පස්සේ Poll එකත් යනවා (options 12ට අඩු menu වලට විතරයි — WhatsApp poll limit එක). Customer poll option එක **tap කළාම** ඒ vote එක decrypt කරලා අදාළ menu එක run වෙනවා (අංකය type කළා වගේමයි). Poll එක වැඩ කරන්නේ නැත්තම් `index.js` එකේ `CONFIG.USE_POLLS = false` කරන්න — එතකොට text menu එක විතරයි යන්නේ (විසඳුම #2). පරණ Options list එක දැන් default එකෙන් OFF (`CONFIG.USE_LISTS = false` — code එක එහෙමම තියෙනවා, ඕන නම් true කරන්න පුළුවන්; polls on නම් list එක යන්නේ නැහැ). විසඳුම #3 (viewOnceMessageV2 ඇතුළේ single_select) පාවිච්චි කළේ නැහැ — Dimuth ගේ ranking එකේ Poll එක තමයි හොඳම විසඳුම විදිහට තේරුවේ. **Products (21) / All (49)** වගේ ලොකු list එකපාර numbered TEXT විදිහටම යනවා (next/page නැහැ, poll එකකුත් නැහැ).
 ⚠️ **Word navigation (2026-12-06 update 2):** අංක දන්නේ නැති customers ලට **නම හරි වචනය හරි type කරලත්** යන්න පුළුවන් — උදා: `සිංහල` / `english`, `order` / `ගන්න` / `report`, `products` / `boost` / `track`, product නම (`netflix`, `gemini`, `tik tok`), item නම, `paid` / `ගෙව්වා`, `ආපහු` / `back`, `menu`. තේරෙන්නේ නැති දෙයක් එව්වොත් bot එක නිශ්ශබ්ද වෙන්නේ නැතුව ඉන්න menu එකම ආපහු එවනවා. "netflix price කීයද?" වගේ ප්‍රශ්න වලට කලින් වගේම උත්තර දෙනවා.
-⚠️ **Pause + අලුත් design + sharp logo (2026-12-06 update 4, update 6 එකේ menu option එකකුත් දැම්මා):** (1) **Bot එක chat එකක තාවකාලිකව නවත්තන්න පුළුවන්** — ඔයා phone එකෙන් customer කෙනෙක්ට manual reply කළාම ඒ chat එකේ bot එක **පැය 3කට auto pause** වෙනවා (නිශ්ශබ්දවම); customer `off`/`stop` එව්වත් pause වෙනවා (notice එකක් යනවා); **දැන් menu වලත් අංකයක් එක්ක "⏸️ Bot off කරන්න" option එක තියෙනවා** (intent menu එකේ 3, main menu එකේ අන්තිම එක, item/order/payment menu වලත්) — අංකය type කළත්, Options list එකෙන් තේරුවත්, `off` type කළත් pause වෙනවා; `start` එව්වම ආපහු පටන් ගන්නවා, නැත්තම් පැය 3කින් auto start වෙනවා. යට "⏸️ Bot එක තාවකාලිකව නවත්තන්න" බලන්න. (2) Bot messages වලට **අලුත් premium design** එකක් දැම්මා (✨ headers, ━━━ dividers, organized sections, යටින් website link + business name footer එක). (3) Logo එක **1024px sharp** version එකකට මාරු කළා (කලින් 512px බොඳ වෙලා තිබ්බේ).
+⚠️ **Pause + අලුත් design + sharp logo (2026-12-06 update 4, update 6 එකේ menu option එකකුත් දැම්මා):** (1) **Bot එක chat එකක තාවකාලිකව නවත්තන්න පුළුවන්** — ඔයා phone එකෙන් customer කෙනෙක්ට manual reply කළාම ඒ chat එකේ bot එක **පැය 3කට auto pause** වෙනවා (නිශ්ශබ්දවම); customer `off`/`stop` එව්වත් pause වෙනවා (notice එකක් යනවා); **දැන් menu වලත් අංකයක් එක්ක "⏸️ Bot off කරන්න" option එක තියෙනවා** (intent menu එකේ 3, main menu එකේ අන්තිම එක, item/order/payment menu වලත්) — අංකය type කළත්, Poll එකෙන් tap කළත්, `off` type කළත් pause වෙනවා; `start` එව්වම ආපහු පටන් ගන්නවා, නැත්තම් පැය 3කින් auto start වෙනවා. යට "⏸️ Bot එක තාවකාලිකව නවත්තන්න" බලන්න. (2) Bot messages වලට **අලුත් premium design** එකක් දැම්මා (✨ headers, ━━━ dividers, organized sections, යටින් website link + business name footer එක). (3) Logo එක **1024px sharp** version එකකට මාරු කළා (කලින් 512px බොඳ වෙලා තිබ්බේ).
 
 ## Upload කරන්න ඕන files (3යි විතරයි)
 
@@ -62,7 +67,7 @@
 
 **Pause වෙන විදි 3ක්:**
 1. **ඔයා manual reply කළාම (auto):** ඔයා phone එකෙන් customer කෙනෙක්ට සාමාන්‍ය reply එකක් type කළාම, ඒ chat එකේ bot එක **පැය 3කට auto pause** වෙනවා — කිසිම notice එකක් යන්නේ නැහැ (නිශ්ශබ්දයි). Bot එකම යවපු messages වලට pause වෙන්නේ නැහැ.
-2. **Customer `off` එව්වම හරි menu එකෙන් තේරුවම:** customer `off` / `stop` / `bot off` / `ඕෆ්` කියලා එව්වොත්, **නැත්තම් menu එකේ "⏸️ Bot off කරන්න" අංකය type කළොත්** (intent menu එකේ **3**, main menu එකේ අන්තිම අංකය **10**, item/order/payment menu වල අන්තිම අංකය) **හරි Options list එකෙන් "Bot එක off කරන්න" තේරුවොත්**, bot එක එක පාරක් notice එකක් යවනවා: *"⏸️ Bot එක තාවකාලිකව නවත්තලා තියෙනවා. ආයේ ඕන නම් start කියලා එවන්න. නැත්තම් පැය 3කින් auto පටන් ගන්නවා."* ඊට පස්සේ නිශ්ශබ්දයි.
+2. **Customer `off` එව්වම හරි menu එකෙන් තේරුවම:** customer `off` / `stop` / `bot off` / `ඕෆ්` කියලා එව්වොත්, **නැත්තම් menu එකේ "⏸️ Bot off කරන්න" අංකය type කළොත්** (intent menu එකේ **3**, main menu එකේ අන්තිම අංකය **10**, item/order/payment menu වල අන්තිම අංකය) **හරි Poll එකෙන් "Bot off කරන්න" tap කළොත්**, bot එක එක පාරක් notice එකක් යවනවා: *"⏸️ Bot එක තාවකාලිකව නවත්තලා තියෙනවා. ආයේ ඕන නම් start කියලා එවන්න. නැත්තම් පැය 3කින් auto පටන් ගන්නවා."* ඊට පස්සේ නිශ්ශබ්දයි.
 3. **ඔයාගේ command එකෙන්:** self-chat එකේ `.pause 0771234567` — ඒ number එකේ chat එක pause කරන්න. `.resume 0771234567` — ආපහු start කරන්න.
 
 **ආපහු start වෙන විදි:**
@@ -79,7 +84,7 @@
 
 ```
 hi / menu → භාෂාව [සිංහල | English]
-  → [අලුත් Order එකක් දාන්න] → Products | All | Boost | Premium | Tools → item → Order → Total + payment details → Paid → screenshot
+  → [අලුත් Order එකක් දාන්න] → Products | All | Boost | Premium | Tools → item → Order → Total → payment method තෝරන්න (Bank / Ez Cash / Binance) → Paid → slip එක photo/PDF විදිහට එවන්න → verify (AI key තියෙනවා නම්) / manual check
   → [Order එකක ප්‍රශ්නයක් Report කරන්න] → ප්‍රශ්නය type කළාම ඔයාගේ private number එකට එනවා
 ```
 
@@ -88,7 +93,25 @@ hi / menu → භාෂාව [සිංහල | English]
 - Product නමක්ම එව්වොත් (උදා: `netflix`, `canva`, `gemini pro`) → ඒ product එකේ poster එකයි items ටිකයි (price + delivery + warranty) කෙලින්ම එනවා. භාෂාව Sinhala default වෙනවා — `menu` type කරලා භාෂාව මාරු කරන්න පුළුවන්
 - වෙන ඕනම වචනයක් එව්වොත් → කෙලින්ම භාෂා දෙකෙන්ම තේරීම එනවා: `1. අලුත් Order එකක් දාන්න / Place a new order` · `2. පැමිණිල්ලක් (ප්‍රශ්නයක්) Report කරන්න / Report a problem` — තේරුවාට පස්සේ භාෂාව අහලා shop එකට / report එකට යනවා
 
-- Website එකෙන් එන "ORDER:" messages වලට කෙලින්ම ස්තූතියි + payment details යනවා.
+- Website එකෙන් එන "ORDER:" messages වලට ස්තූතියි + payment method තෝරන්න කියලා එනවා (ඊට පස්සේ පහළ payment flow එකමයි).
+
+## 💳 Payment flow එක (2026-12-07 අලුත්)
+
+Order එක confirm කළාම customer මුලින්ම **payment කරන විදිහ තෝරනවා** — අංකය හරි වචනය හරි type කරලා:
+1. **🏦 Bank Transfer** (`bank`) → BOC + Peoples Bank details විතරයි පේන්නේ
+2. **🟡 Ez Cash** (`ez cash`) → Ez Cash number එක විතරයි පේන්නේ
+3. **🟠 Binance** (`binance`) → Binance IDs + **Rate: 1 USDT = LKR 400** + USDT ගණන හැදිලා පේනවා (උදා: Total LKR 1,500 → **3.75 USDT**)
+
+ඊට පස්සේ customer `paid` / `ගෙව්වා` එවලා **slip එක photo එකක් හරි PDF එකක් හරි** විදිහට එවනවා:
+
+| Slip එක | AI key තියෙනවා නම් | AI key නැත්තම් |
+|---|---|---|
+| **Photo** | Bot එක AI එකෙන් slip එක කියවලා amount එකයි method එකයි check කරනවා: ✅ හරි නම් **"Slip එක verify කළා"** කියලා customer ටත්, ඔයාටත් කියලා order එක Paid වෙලා auto-delivery යනවා · ⚠️ අඩු නම් **"Slip එකේ තියෙන්නේ LKR X, order එක LKR Y — අඩු LKR Zයි"** කියලා customer ට කියනවා (Paid වෙන්නේ නැහැ, ඉතුරු මුදලේ slip එක එවන්න පුළුවන්) · ⚠️ method එක වැරදි නම් (Binance තෝරලා bank slip එකක් එව්වොත්) ඒකත් කියනවා · කියවන්න බැරි නම් manual check එකට යනවා | Slip එක ඔයාගේ WhatsApp එකට forward වෙනවා, customer ට **"Slip එක ලැබුණා, අපේ කණ්ඩායම check කරලා කියන්නම්"** කියලා යනවා — ඔයා `.paid DMW-xxxx` / dashboard එකෙන් Paid කරනකම් order එක Pending Payment විදිහට තියෙනවා |
+| **PDF** | PDF එක AI එකෙන් කියවන්න බැහැ — owner ට forward වෙලා manual check එකට යනවා (customer ට "PDF slip එක ලැබුණා, check කරලා කියන්නම්" කියලා යනවා) | එහෙමමයි — manual check |
+
+- **AI key (auto slip check ඕන නම් විතරක්):** `CONFIG.AI_API_KEY` එකට OpenAI-compatible API key එකක් දාන්න (එහෙම නැත්තම් slip ඔක්කොම manual check වෙනවා — ඒක සාමාන්‍යයි). AI key එක නැතුවත් AI chat / voice transcription වැඩ කරන්නේ නැහැ කියලා මතක තියාගන්න.
+- **USDT rate මාරු කරන්න:** `CONFIG.USDT_RATE_LKR` එක (දැන් 400) index.js එකේ උඩම තියෙන CONFIG එකේ මාරු කරන්න පුළුවන්.
+- **Dashboard එකේ:** order එකේ **Payment method එක + Slip එක (photo/PDF) + verify status එක + verify කරපු මුදල** පේනවා (Payment / Slip column එකේ).
 - හැම order එකකටම ID එකක් තියෙනවා (උදා: `DMW-1001`) — Track Order එකෙන් status බලන්න පුළුවන්.
 - ඔයාගේ commands: bot එක ඔයාගේම number එකේ (0740325746) නිසා, commands දාන්නේ ඔයාගේම phone එකෙන් **"Message yourself" self-chat එකේ** type කරලා: `.ping` `.status` `.orders` `.paid DMW-xxxx` `.processing DMW-xxxx` `.delivered DMW-xxxx` `.sold <item නම>` `.off <number>` `.on <number>` `.offlist` `.pause <number>` `.resume <number>` (customer chat එකක command එකක් type කළොත් වැඩ කරන්නේ නැහැ — customer ට පේන්නේ නැති වෙන්න)
 - ⚠️ **Website එක:** bot එක දැන් 0740325746 එකේ නිසා, website එකේ order button එකත් **0740325746** එකටම යන්න ඕන (`orderWa` setting එක 0740325746 කරන්න — website HTML එකේ වෙනම වෙනස් කරන්න ඕන දෙයක්)
@@ -123,6 +146,17 @@ Bot එක pair වෙලා නැත්තම්, terminal එකට යන්
 > QR එකෙන් pair කරන්න ඕන නම් ඒකත් Pair Bot card එකේම පහළ පේනවා — WhatsApp එකෙන් scan කරන්න.
 > ⚠️ Bot එක already pair වෙලා තියෙනවා නම් code එකක් එන්නේ නැහැ — ආපහු pair කරන්න ඕන නම් `session` folder එක delete කරලා bot එක restart කරන්න.
 
+### 🔄 "Logged out" වුණොත් ආයේ pair කරන විදිහ (session delete)
+
+Bot එක log out වෙලා තියෙනවා නම් (console එකේ `❌ Logged out. Delete the "session" folder and pair again.` කියලා පේනවා නම්) Railway එකේ file browser එකක් නැති නිසා session folder එකට යන්න බැහැ — ඒක dashboard එකෙන්ම කරන්න පුළුවන්:
+
+1. Dashboard එක open කරලා password එක දාන්න.
+2. **📱 Pair Bot** card එකේ පහළ තියෙන රතු බටන් එක **"🗑️ Session Delete කරලා Re-pair කරන්න"** ඔබන්න → confirm එකේ OK දෙන්න.
+3. Session එක delete වෙලා bot එක auto restart වෙනවා (Railway එකේ) — විනාඩියක් විතර ඉන්න.
+4. Dashboard එක refresh කරලා **"🔑 Pair Code ගන්න"** ඔබලා අලුත් code එකෙන් ආයේ pair කරන්න.
+
+> ⚠️ Session එක delete කළාම පරණ pairing එක විතරයි නැති වෙන්නේ — orders / data.json එක නැති වෙන්නේ නැහැ. Railway එකේ redeploy කළොත් session එක reset වෙන්න පුළුවන්, ඒ වෙලාවටත් මේ බටන් එකෙන්ම ආයේ pair කරන්න පුළුවන්.
+
 ## 🚂 Railway එකේ Host කරන විදිහ (live link එකෙන් dashboard එක)
 
 1. **Files upload කරන්න:** Railway project එකට files 3ම දාන්න — `index.js`, `package.json`, `index.html`.
@@ -147,11 +181,30 @@ Bot එක pair වෙලා නැත්තම්, terminal එකට යන්
   - පළවෙනි message එක විදිහට `netflix` එව්වම Netflix poster එකයි items ටිකයි (price + delivery + warranty) කෙලින්ම එනවද, item අංකය එවලා `ගන්න` කියලා order කරන්න පුළුවන්ද බලන්න
   - නිකම් වචනයක් (උදා: `xyz`) එව්වම භාෂා දෙකෙන්ම "අලුත් Order එකක් දාන්න / පැමිණිල්ලක් Report කරන්න" තේරීම එනවද, `1` තේරුවාම භාෂාව අහලා shop එකට යනවද, `2` තේරුවාම භාෂාව අහලා report එකට යනවද බලන්න
 - [ ] `.off <ඔයාගේ අනිත් number එක>` කරලා ඒ number එකෙන් message එකක් එවලා bot එක නිශ්ශබ්දද බලන්න, ඊට පස්සේ `.on` කරන්න
-- [ ] **Menu test කරන්න (TEXT first, LIST second)** — වෙන phone එකකින් `hi` එවලා, **මුලින්ම numbered TEXT menu එක** (1. සිංහල / 2. English) එනවද බලන්න — phone එකේ ඒක අනිවාර්යයෙන්ම පේන්න ඕන. ඊට පස්සේ **Options / තෝරන්න** බටන් එක තියෙන list message එකත් **phone එකේ** එනවද බලන්න (update 6: දැන් native-flow single_select — phone එකේ පේන්න ඕන; පෙනුණොත් බටන් එක ඔබලා option එකක් තෝරලා bot එක respond කරනවද බලන්න). Text එකේ අංකය (`1`) type කරලා ඊළඟ menu එක එනවද බලන්න. Products (21) list එක එකපාර numbered TEXT විදිහටම එන්න ඕන (next/page නැහැ). Messages දෙකක් එන එක ඕන නැත්තම් `CONFIG.USE_LISTS = false` කරන්න
+- [ ] **`.polltest` test කරන්න (update 8)** — ඔයාගේ number එකෙන් `.polltest` type කරලා "Test Poll" එක පේනවද බලන්න; panel console එකේ `🤖 SHOP BOT BUILD: poll-debug-2026-12-06` log එකයි `[POLL] ✅ sent` lines තියෙනවද බලන්න (build log එක නැත්තම් අලුත් zip එක panel එකට ගිහින් නැහැ / restart වෙලා නැහැ)
+- [ ] **Poll menu test කරන්න (TEXT first, POLL second — update 7)** — වෙන phone එකකින් `hi` එවලා, **මුලින්ම numbered TEXT menu එක** (1. සිංහල / 2. English) එනවද බලන්න — phone එකේ ඒක අනිවාර්යයෙන්ම පේන්න ඕන. ඊට පස්සේ **Poll එකක්** ("👉 ඔබේ තේරීම tap කරන්න") **phone එකේ** එනවද බලන්න — poll option එකක් **tap කරලා** bot එක ඊළඟ menu එක එවනවද බලන්න (tap එක වැඩ නැත්තම් text එකේ අංකය `1` type කරලා යන්න පුළුවන්ද බලන්න). Intent menu එකේ poll එකෙන් **Bot off කරන්න** tap කරලා pause වෙනවදත් බලන්න. Products (21) list එක එකපාර numbered TEXT විදිහටම එන්න ඕන (next/page නැහැ, poll එකකුත් නැහැ). Poll එක phone එකේ වැඩ කරන්නේම නැත්තම් `CONFIG.USE_POLLS = false` කරන්න — එතකොට text menu එක විතරයි යන්නේ
 - [ ] **Pause test කරන්න:**
   - වෙන phone එකකින් `off` එවලා pause notice එක එනවද, ඊට පස්සේ message එව්වත් bot එක නිශ්ශබ්දද බලන්න. `start` එව්වම ආපහු menu එක එනවද බලන්න
-  - Menu එකෙන්ම off කරලා බලන්න: intent menu එකේ **3** (Bot off කරන්න) හරි main menu එකේ **10** හරි type කරලා pause notice එක එනවද බලන්න; Options list එක පේනවා නම් එතනින් "Bot එක off කරන්න" තෝරලත් බලන්න
+  - Menu එකෙන්ම off කරලා බලන්න: intent menu එකේ **3** (Bot off කරන්න) හරි main menu එකේ **10** හරි type කරලා pause notice එක එනවද බලන්න; Poll එක පේනවා නම් එතනින් "Bot off කරන්න" tap කරලත් බලන්න
   - ඔයාගේ phone එකෙන් (0740325746) test chat එකට සාමාන්‍ය reply එකක් type කරලා, ඊට පස්සේ අනිත් phone එකෙන් message එවලා bot එක නිශ්ශබ්දද බලන්න (manual takeover pause). `start` එව්වම ආපහු වැඩද බලන්න
   - `.pause <test number එක>` / `.resume <test number එක>` commands වැඩද බලන්න
 - [ ] **අලුත් design + logo බලන්න** — welcome එකේ ✨ header, ━━━ dividers, footer එක (website + business name) පේනවද, logo එක දැන් sharp ද (බොඳ නැද්ද) බලන්න. Item detail එකේයි order summary එකේයි design එක බලන්න
-- [ ] **Logo + welcome එකම message එකේද බලන්න** — අලුත් chat එකකින් `hi` එව්වම logo image එකයි welcome/language text එකයි **එකම message එකක** (image එක යට caption එකක් විදිහට) එන්න ඕන — logo එක වෙනමයි text එක වෙනමයි එන්න බැහැ. Options list එක ඊට පස්සේ වෙනම එන එක හරි
+- [ ] **Logo + welcome එකම message එකේද බලන්න** — අලුත් chat එකකින් `hi` එව්වම logo image එකයි welcome/language text එකයි **එකම message එකක** (image එක යට caption එකක් විදිහට) එන්න ඕන — logo එක වෙනමයි text එක වෙනමයි එන්න බැහැ. Poll එක ඊට පස්සේ වෙනම එන එක හරි
+- [ ] **Payment flow test කරන්න (2026-12-07):**
+  - Order එකක් දාලා Total එකට පස්සේ **payment method තෝරන්න** (1. Bank Transfer / 2. Ez Cash / 3. Binance) එනවද බලන්න — තෝරපු method එකේ විස්තර විතරක් පේනවද බලන්න
+  - **Binance** තෝරලා **Rate: 1 USDT = LKR 400** + USDT ගණන හැදිලා පේනවද බලන්න (උදා: LKR 1,500 → 3.75 USDT)
+  - `paid` එවලා **slip එක photo එකක්** විදිහට එවලා බලන්න — AI key නැත්තම් "Slip එක ලැබුණා, check කරලා කියන්නම්" එනවද, ඔයාගේ WhatsApp එකට slip එක forward වෙනවද බලන්න; dashboard එකේ Payment / Slip column එකේ method + slip + status පේනවද බලන්න
+  - **Slip එක PDF එකක්** විදිහට එවලා බලන්න — "PDF slip එක ලැබුණා" එනවද, PDF එක ඔයාට forward වෙනවද බලන්න
+  - AI key තියෙනවා නම්: හරි amount එකේ slip එකක් එව්වම **"Slip එක verify කළා"** එනවද, අඩු amount එකක් එව්වම **"අඩු LKR ..."** කියලා එනවද බලන්න
+
+## 🔧 Stability fix (2026-12-13) — bot එක දිගටම වැඩ කරන්න
+
+- **පැරණි messages වලට reply යන්නේ නැහැ:** reconnect වුණාම එන history messages (`append`), විනාඩි 2කට වඩා පරණ messages, සහ කලින් reply කරපු messages (duplicate) ඔක්කොම skip කරනවා. Console එකේ `⏭️ Skipped old=... duplicate=...` කියලා පේනවා.
+- **Auto-reconnect:** connection එක වැටුණොත් 3s → 6s → 12s ... උපරිම 60s backoff එකකින් ආයේ connect වෙනවා. විනාඩි 5කට වඩා disconnected නම් watchdog එක force reconnect කරනවා.
+- **Logged out (401) වුණොත්** auto-reconnect කරන්නේ නැහැ — dashboard එකේ Session Delete කරලා ආයේ pair කරන්න ඕන.
+
+### ⚠️ ඔයා කරන්න ඕන දේවල් 2ක් (code එකෙන් හදන්න බැහැ)
+1. **Railway Volume එකක් attach කරන්න:** Volume නැත්තම් redeploy/restart එකකදී `session` folder එකයි `data.json` එකයි නැති වෙලා, ආයේ pair කරන්න වෙනවා. Railway service එකේ Settings → Volumes → Volume එකක් add කරලා mount path එක bot files තියෙන තැනට දෙන්න.
+2. **එක number එකට එක bot එකයි:** 0740325746 එකේ shop bot එකයි MINI BOT එකයි (හෝ Meta Business Agent එකයි) දෙකම run කළොත් එකක් අනිකව log out කරනවා. Shop bot එක run කරන වෙලාවට අනිත් එක off කරලා තියන්න.
+
+තවමත් පැය කිහිපයකින් bot එක නවතිනවා නම්, Railway Deploy Logs වල අන්තිම lines ටික එවන්න — `Connection closed (code ...)` කියන code එකෙන් හේතුව හොයන්න පුළුවන්.

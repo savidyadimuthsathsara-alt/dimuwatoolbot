@@ -5,11 +5,11 @@
  *   Products | All | Boost | Premium | Tools → items → price → order → payment details
  * Stack: Node.js + Baileys (same as DIMUWA MINI BOT). Web browser default.
  *
- * ⚠️ Button support note: WhatsApp buttons/lists sent via Baileys (unofficial API)
- * may NOT render on every WhatsApp client (Meta limits). Every menu therefore
- * ALSO works by typing the number/keyword shown in the message text, and if an
- * interactive send fails the bot automatically sends a plain numbered text menu.
- * Customers can never get stuck.
+ * 🔘 Buttons (2026-12-13): gifted-btns sendButtons (Dimuth's old bot method,
+ * confirmed rendering on phone) on menus with ≤3 tappable options. The message
+ * body still lists the numbered options, so typing the number/keyword always
+ * works if buttons don't render. Big lists stay numbered TEXT. Poll/list bonus
+ * code remains but is OFF (USE_POLLS/USE_LISTS=false).
  *
  * Pause: Dimuth manual reply in a chat auto-pauses the bot there for PAUSE_HOURS
  * (silent); customer "off" pauses with a notice, "start" resumes; owner .pause/.resume.
@@ -26,11 +26,25 @@ const {
   generateWAMessageFromContent,
   downloadMediaMessage,
   proto,
+  // 📊 Poll menus (Dimuth's solution #1, 2026-12-06): decrypt customer poll votes
+  // (rc14 does NOT decrypt them automatically — the block in process-message is
+  // commented out, so votes arrive as pollUpdateMessage in messages.upsert).
+  decryptPollVote,
+  getAggregateVotesInPollMessage,
+  getKeyAuthor,
+  jidNormalizedUser,
+  normalizeMessageContent,
 } = require('@whiskeysockets/baileys');
 const NodeCache = require('node-cache'); // same as DIMUWA MINI BOT (msgRetryCounterCache)
 const pino = require('pino');
 const http = require('http');
 const qrcode = require('qrcode-terminal');
+// 🔘 gifted-btns (Dimuth ගේ පරණ bot එකේ button method එක, 2026-12-13) —
+// phone එකේ buttons පේනවා කියලා confirm වුණු method එක. Package එක නැත්තම්
+// bot එක crash වෙන්නේ නැහැ: numbered TEXT menu එක fallback විදිහට යනවා.
+let giftedSendButtons = null;
+try { giftedSendButtons = require('gifted-btns').sendButtons; }
+catch (e) { console.error('gifted-btns load fail — text menus only:', e.message); }
 
 // ================= CONFIG (change these) =================
 const CONFIG = {
@@ -62,17 +76,28 @@ const CONFIG = {
   DASHBOARD_PASSWORD: 'CHANGE_ME', // ⚠️ change this before using the dashboard
   PAIR_NUMBER: process.env.PAIR_NUMBER || '', // set to BOT_NUMBER for pairing code, empty = QR
   SESSION_TIMEOUT_MS: 30 * 60 * 1000,
-  // 🔘 USE_BUTTONS — buttons WhatsApp එකේ පේන්නේ නැති නිසා (2026-12-06 live test: phone එකේ menu පේන්නේ නැහැ,
-  // WhatsApp Web එකේ "This message couldn't load") default එක false. false නම් හැම menu එකම plain numbered TEXT
-  // විදිහට යනවා, customer අංකය type කරලා එවනවා. true කළොත් පරණ interactive buttons විදිහ.
-  USE_BUTTONS: false,
+  // 🔘 USE_BUTTONS — gifted-btns method එක (Dimuth ගේ පරණ bot එකෙන්, 2026-12-13):
+  // phone එකේ buttons පේනවා කියලා confirm වුණා. Options 3ක් හරි අඩු menus වලට
+  // විතරක් buttons යනවා (language / intent / payment method / order actions);
+  // message body එකේ numbered options ටිකත් තියෙනවා, ඒ නිසා buttons පේන්නේ
+  // නැති phone එකක වුණත් අංකය/වචනය type කරලා වැඩ කරන්න පුළුවන්.
+  // ලොකු lists (products 21, All, items, packages, main menu 10) තාම numbered TEXT.
+  USE_BUTTONS: true,
+  // 📊 USE_POLLS — WhatsApp Poll එකක් විදිහට menu එක යවනවා (Dimuth හොයාගත්තු විසඳුම #1, 2026-12-06).
+  // Poll එක Official API නැතුව phone (Android/iOS) + PC දෙකේම tap කරන්න පුළුවන් විදිහට වැඩ කරනවා.
+  // හැම menu එකකම මුලින්ම numbered TEXT menu එක යනවා (හැම phone එකකම පේනවා — TEXT FIRST),
+  // ඊට පස්සේ bonus එකක් විදිහට Poll එකත් යනවා (options 12ට අඩු නම් විතරයි — WhatsApp poll limit එක).
+  // Customer poll option එක tap කළාම ඒ vote එක decrypt කරලා අදාළ menu එක run වෙනවා.
+  // Poll එක වැඩ කරන්නේ නැත්තම් false කරන්න — එතකොට text menu එක විතරයි යන්නේ (විසඳුම #2).
+  // ⚠️ STABLE (2026-12-06): polls/lists off කරලා තියෙන්නේ phone එකේ පේන්නේ නැති නිසා —
+  // text menu එක විතරයි stable විදිහට වැඩ කරන්නේ. ඕන නම් true කරන්න.
+  USE_POLLS: false,
   // 📋 USE_LISTS — WhatsApp "Options" බටන් එක (Dimuth ගේ screenshot එකේ වගේ list එක).
-  // දැන් මුලින්ම native-flow single_select එක යවනවා (phone එකේ පේන්න ඕන විදිහ),
-  // ඒක fail වුණොත් legacy listMessage එක (PC/Web එකේ පේනවා).
-  // ⚠️ කොහොම වුණත් හැම menu එකකම මුලින්ම numbered TEXT menu එක යනවා (හැම phone එකකම පේනවා),
-  // ඊට පස්සේ bonus එකක් විදිහට Options list එකත් යනවා (rows 10ට අඩු නම් විතරයි — WhatsApp list limit එක).
-  // Messages දෙකක් එන එක (duplication) ඕන නැත්තම් false කරන්න — එතකොට text menu එක විතරයි යන්නේ.
-  USE_LISTS: true,
+  // ⚠️ 2026-12-06 test එකේ phone එකේ පෙනුණේ නැහැ (PC/Web එකේ විතරයි පෙනුණේ).
+  // STABLE (2026-12-06): polls/lists off කරලා තියෙන්නේ phone එකේ පේන්නේ නැති නිසා —
+  // text menu එක විතරයි stable විදිහට වැඩ කරන්නේ. ඕන නම් true කරන්න පුළුවන්
+  // (USE_POLLS false නම් විතරයි list එක යන්නේ; rows 10ට අඩු නම් විතරයි — WhatsApp list limit එක).
+  USE_LISTS: false,
 
   // 💳 PAYMENT DETAILS — filled by Dimuth (2026-12-06).
   // This text is sent to the customer after they see the total, before they pay.
@@ -95,6 +120,32 @@ const CONFIG = {
     '🔴 892611899 - Dimuth Sathsara\n\n' +
     '🔴 1251430395 - Savidya Dimuth\n\n' +
     'Thanks❗',
+  // 💱 USDT RATE — Binance වලින් ගෙවනකොට fixed rate එක (Dimuth 2026-12-07): 1 USDT = LKR 400.
+  // USDT ගණන = order total (LKR) / 400 — උදා: LKR 1,500 → 3.75 USDT.
+  USDT_RATE_LKR: 400,
+  // 💳 Method එක ගානේ payment details (customer තෝරන method එකේ විස්තර විතරයි යවන්නේ):
+  PAYMENT_EZCASH:
+    '💳 *Payment Details / මුදල් ගෙවන විස්තර*\n\n' +
+    '🟡 Ez Cash = 0740325746\n' +
+    '(Ez Cash මුදල් බැරකරන විට වැඩියෙන් රු.20ක් ඇතුලත් කිරීමට මතක තබා ගන්න⚠️ එලෙස වැඩියෙන් 20ක් ඇතුලත් නොකරන ගෙවීම් භාරගනු නොලැබේ❗)',
+  PAYMENT_BANK:
+    '💳 *Payment Details / මුදල් ගෙවන විස්තර*\n\n' +
+    'Bank =\n\n' +
+    '🟠1.\n' +
+    'Bank name = BOC Bank\n' +
+    'Bank number = 8693414\n' +
+    'Bank account name = H M S D SATHSARA\n' +
+    'Bank branch = Padiyathalawa\n\n' +
+    '🟠2.\n' +
+    'Bank name = PEOPLES BANK\n' +
+    'Bank number = 058200100095100\n' +
+    'Bank Name = Wijethunghe Mudiyanselage Savidya Dimuth Sathsara\n' +
+    'Bank Branch = Mahiyangana - 058',
+  PAYMENT_BINANCE:
+    '💳 *Payment Details / මුදල් ගෙවන විස්තර*\n\n' +
+    'Binance\n\n' +
+    '🔴 892611899 - Dimuth Sathsara\n\n' +
+    '🔴 1251430395 - Savidya Dimuth',
 };
 // =========================================================
 
@@ -167,6 +218,35 @@ function isPaused(jid, senderNumber) {
   if (changed) saveData();
   return false;
 }
+// 📊 Poll menus sent by the bot — needed to decrypt customer votes.
+// pollMenus: Map key `${remoteJid}_${msgId}` → { key, jid, options: [{id,label}],
+// creationMsg (proto content incl. messageSecret), createdAt, lastVote: {voter: optionId} }
+// Saved in data.json (creationMsg as base64) so votes still decrypt after a restart.
+const POLL_STORE_MAX = 200;
+const POLL_STORE_TTL = 7 * 24 * 3600000;
+let pollMenus = new Map();
+for (const e of (Array.isArray(_db.pollMenus) ? _db.pollMenus : [])) {
+  try {
+    if (!e || !e.key || !e.creationB64 || Date.now() - (e.createdAt || 0) > POLL_STORE_TTL) continue;
+    pollMenus.set(e.key, {
+      key: e.key, jid: e.jid, options: e.options || [],
+      creationMsg: proto.Message.decode(Buffer.from(e.creationB64, 'base64')),
+      createdAt: e.createdAt || Date.now(), lastVote: e.lastVote || {},
+    });
+  } catch (err) { /* skip broken saved poll */ }
+}
+function prunePollMenus() {
+  const now = Date.now();
+  for (const [k, v] of pollMenus) if (now - (v.createdAt || 0) > POLL_STORE_TTL) pollMenus.delete(k);
+  while (pollMenus.size > POLL_STORE_MAX) pollMenus.delete(pollMenus.keys().next().value);
+}
+function serializePollMenus() {
+  prunePollMenus();
+  return [...pollMenus.values()].map((e) => ({
+    key: e.key, jid: e.jid, options: e.options, createdAt: e.createdAt, lastVote: e.lastVote || {},
+    creationB64: e.creationMsg ? Buffer.from(proto.Message.encode(e.creationMsg).finish()).toString('base64') : '',
+  }));
+}
 // Same-number case: bot runs on the owner's own number (0740325746).
 // Then owner notifications go to his self-chat, and owner commands are typed
 // from his own phone (fromMe messages in the self-chat — handled in messages.upsert).
@@ -174,8 +254,28 @@ const BOT_IS_OWNER = normalizeNumber(CONFIG.BOT_NUMBER) === normalizeNumber(CONF
 let ordersStore = (_db.orders && Array.isArray(_db.orders.orders)) ? _db.orders : { nextId: 1001, orders: [] };
 let reportsStore = (_db.reports && Array.isArray(_db.reports.reports)) ? _db.reports : { reports: [] };
 let stockStore = (_db.stock && typeof _db.stock === 'object') ? _db.stock : JSON.parse(JSON.stringify(EMBEDDED_STOCK));
+// 🛡️ Recently processed message IDs (dedupe) — reconnect/history replay must
+// never make the bot reply twice to the same message. Persisted in data.json
+// (last 500) so a restart/redeploy replay is also skipped.
+let recentMsgIds = new Set(Array.isArray(_db.recentMsgIds) ? _db.recentMsgIds.slice(-500) : []);
+let _dedupeSaveTimer = null;
+function isDuplicateMessage(id) {
+  if (!id) return false;
+  if (recentMsgIds.has(id)) return true;
+  recentMsgIds.add(id);
+  while (recentMsgIds.size > 500) recentMsgIds.delete(recentMsgIds.values().next().value);
+  if (!_dedupeSaveTimer) _dedupeSaveTimer = setTimeout(() => { _dedupeSaveTimer = null; saveData(); }, 10000);
+  return false;
+}
+function messageAgeSec(m) {
+  let ts = m && m.messageTimestamp;
+  if (ts && typeof ts === 'object') ts = ts.low != null ? ts.low : (typeof ts.toNumber === 'function' ? ts.toNumber() : 0);
+  ts = Number(ts) || 0;
+  if (!ts) return 0; // no timestamp → treat as fresh, dedupe still protects
+  return Math.floor(Date.now() / 1000) - ts;
+}
 function saveData() {
-  try { fs.writeFileSync(DATA_FILE, JSON.stringify({ sold: soldOverrides, orders: ordersStore, reports: reportsStore, stock: stockStore, ignoredNumbers, pausedChats }, null, 1)); }
+  try { fs.writeFileSync(DATA_FILE, JSON.stringify({ sold: soldOverrides, orders: ordersStore, reports: reportsStore, stock: stockStore, ignoredNumbers, pausedChats, pollMenus: serializePollMenus(), recentMsgIds: [...recentMsgIds].slice(-500) }, null, 1)); }
   catch (e) { console.error('data.json save fail', e.message); }
 }
 function saveSold() { saveData(); }
@@ -186,6 +286,34 @@ const saveStock = () => saveData();
 let globalSock = null;
 // dashboard status (updated in connection.update)
 let botConnected = false;
+let botLoggedOut = false; // 401 — never auto-reconnect, needs re-pair
+let reconnectAttempts = 0;
+let reconnectTimer = null;
+let startingBot = false;
+let lastDisconnectAt = 0;
+// Transient errors (send failures, network blips) must not kill the bot —
+// it has to run continuously for days. Log and keep going.
+process.on('unhandledRejection', (e) => console.error('⚠️ unhandledRejection (bot continues):', e && e.message ? e.message : e));
+process.on('uncaughtException', (e) => console.error('⚠️ uncaughtException (bot continues):', e && e.message ? e.message : e));
+function scheduleReconnect(reason) {
+  if (botLoggedOut || reconnectTimer) return;
+  const delay = Math.min(3000 * Math.pow(2, reconnectAttempts), 60000) + Math.floor(Math.random() * 1000);
+  reconnectAttempts++;
+  console.log(`🔄 Reconnecting in ${Math.round(delay / 1000)}s (attempt ${reconnectAttempts}${reason ? ', ' + reason : ''})...`);
+  reconnectTimer = setTimeout(() => {
+    reconnectTimer = null;
+    startBot().catch((e) => { console.error('Reconnect start fail:', e.message); scheduleReconnect('start-fail'); });
+  }, delay);
+}
+// Watchdog: disconnected >5 min (and not logged out, no reconnect pending)
+// → force one reconnect. Covers silent socket death after hours.
+setInterval(() => {
+  if (!botConnected && !botLoggedOut && !reconnectTimer && lastDisconnectAt && Date.now() - lastDisconnectAt > 5 * 60000) {
+    console.log('🐕 Watchdog: disconnected >5min — forcing reconnect');
+    reconnectAttempts = 0;
+    scheduleReconnect('watchdog');
+  }
+}, 60000);
 let lastQrString = null;
 let lastPairingCode = null;
 let lastPairingCodeAt = null; // when the pairing code was generated (ms epoch)
@@ -220,6 +348,10 @@ function getCachedMessage(k) {
   if (!k) return null;
   const item = messageCache.get(cacheKey(k));
   if (item && Date.now() - item.savedAt <= CACHE_TTL) return item.message;
+  // 📊 Poll creation messages live longer than the 10-min cache (votes can come
+  // hours later) — Baileys getMessage needs them (messageSecret) to decrypt votes.
+  const pm = pollMenus.get(cacheKey(k));
+  if (pm && pm.creationMsg) return { message: pm.creationMsg };
   return null;
 }
 
@@ -236,6 +368,10 @@ function createOrderRecord(s, senderNumber, source) {
     status: 'Pending Payment', source: source || 'bot',
     createdAt: new Date().toISOString(), paidAt: null, deliveredAt: null, expiryDate: null,
     proofText: '', hasProofImage: false, proofAt: null,
+    // 💳 payment method + slip (2026-12-07): payMethod = 'bank' | 'ezcash' | 'binance' | ''
+    // slipType = 'photo' | 'pdf' | '', slipStatus = 'verified' | 'shortfall' | 'mismatch' | 'manual' | ''
+    payMethod: '', hasSlip: false, slipType: '', slipAt: null, slipStatus: '',
+    verifiedAmount: null, verifiedMethod: '',
     abandonReminded: false, renewalReminded: false, lang: s.lang || 'si',
   };
   ordersStore.orders.push(rec); saveOrders();
@@ -326,6 +462,7 @@ const T = {
     tabProducts: 'Products', tabAll: 'All', tabBoost: 'Boost', tabPremium: 'Premium', tabTools: 'Tools',
     tabSearch: 'Search', tabContact: 'Contact', tabLang: 'Language: English',
     selectBtn: 'තෝරන්න',
+    pollTitle: '👉 ඔබේ තේරීම tap කරන්න',
     productsTitle: '🛍️ *Products* — එකක් තෝරන්න:',
     allTitle: '🛍️ *All Items* — එකක් තෝරන්න:',
     catTitle: (c) => `🛍️ *${c}* — එකක් තෝරන්න:`,
@@ -343,7 +480,19 @@ const T = {
     summaryTitle: '🧾 *Order Summary*',
     payNow: 'උඩ තියෙන විස්තර වලට මුදල් ගෙවලා, ගෙව්වා නම් *paid* හරි *ගෙව්වා* හරි type කරලා එවන්න:',
     paid: 'Paid / ගෙව්වා', contactSeller: 'Contact seller',
-    askProof: 'ස්තූතියි! Payment screenshot එක හෝ විස්තර (bank එක, ගෙවපු මුදල, reference එක) එවන්න:',
+    // 💳 payment method තෝරන්න (2026-12-07)
+    payMethodTitle: '💳 *Payment කරන විදිහ තෝරන්න:*',
+    bankRow: '🏦 Bank Transfer', ezcashRow: '🟡 Ez Cash', binanceRow: '🟠 Binance (USDT)',
+    usdtLine: (usdt, total) => `💱 *Rate: 1 USDT = LKR ${CONFIG.USDT_RATE_LKR}*\n💵 ගෙවන්න ඕන USDT ගණන: *${usdt} USDT*  (= LKR ${total})`,
+    methodName: (m) => m === 'bank' ? 'Bank Transfer' : m === 'ezcash' ? 'Ez Cash' : m === 'binance' ? 'Binance (USDT)' : '-',
+    // 🧾 slip verify replies (2026-12-07)
+    slipVerified: (amt, total, id) => `✅ *Slip එක verify කළා!*\n${DIV}\n💰 ගෙවපු මුදල: *LKR ${amt}*\n🧾 Order ID: *${id}*\n💰 Order Total එක: LKR ${total}\n📨 Order එක seller ට යැව්වා — seller ඉක්මනින් confirm කරයි.`,
+    slipLess: (amt, total, diff) => `⚠️ *Slip එකේ මුදල අඩුයි!*\n${DIV}\n💰 Slip එකේ තියෙන්නේ: *LKR ${amt}*\n💰 Order Total එක: LKR ${total}\n❗ අඩු මුදල: *LKR ${diff}*\n📝 ඉතුරු මුදල (LKR ${diff}) ගෙවලා ඒ slip එකත් මෙතනට එවන්න.`,
+    slipMismatch: (chosen, found) => `⚠️ *Payment method එක වැරදියි!*\n${DIV}\nඔයා තෝරලා තිබ්බේ: *${chosen}*\nහැබැයි slip එකේ තියෙන්නේ: *${found}*\n📝 හරි method එකෙන් ගෙවලා slip එක ආයෙ එවන්න.`,
+    slipManual: '✅ Payment එක ලැබුණා, මෙය නිරීක්ෂණයට යවා ඇත',
+    slipPdfManual: '✅ Payment එක ලැබුණා, මෙය නිරීක්ෂණයට යවා ඇත',
+    askProof: 'ස්තූතියි! Payment slip එක *photo එකක්* හරි *PDF එකක්* හරි විදිහට මෙතනට එවන්න:',
+    slipOnlyAsk: '⚠️ Payment එක තහවුරු කරන්න slip එක *photo එකක්* හරි *PDF එකක්* හරි විදිහට එවන්න. Text එකෙන් payment එක ලැබුණා කියලා ගන්න බැහැ.',
     orderDone: (total) => `✅ *Order එක ලැබුණා! ස්තූතියි!*\n${DIV}\n📨 Order එකයි payment විස්තරයි seller ට යැව්වා.\n💰 *Total එක: LKR ${total}*\n⚠️ ${NOTICE.si}\n📞 Seller ඉක්මනින් confirm කරයි.`,
     searchAsk: 'හොයන product එකේ නම එවන්න (උදා: netflix):',
     noResults: '😔 කිසිවක් හමු වුණේ නැහැ. වෙන නමක් උත්සාහ කරන්න, නැත්තම් *menu* එවන්න.',
@@ -377,6 +526,7 @@ const T = {
     tabProducts: 'Products', tabAll: 'All', tabBoost: 'Boost', tabPremium: 'Premium', tabTools: 'Tools',
     tabSearch: 'Search', tabContact: 'Contact', tabLang: 'Language: සිංහල',
     selectBtn: 'Options',
+    pollTitle: '👉 Tap your choice',
     productsTitle: '🛍️ *Products* — pick one:',
     allTitle: '🛍️ *All Items* — pick one:',
     catTitle: (c) => `🛍️ *${c}* — pick one:`,
@@ -394,7 +544,19 @@ const T = {
     summaryTitle: '🧾 *Order Summary*',
     payNow: 'Please pay using the details above, then type *paid*:',
     paid: 'Paid / ගෙව්වා', contactSeller: 'Contact seller',
-    askProof: 'Thank you! Please send the payment screenshot or details (bank, amount paid, reference):',
+    // 💳 payment method choice (2026-12-07)
+    payMethodTitle: '💳 *Choose how to pay:*',
+    bankRow: '🏦 Bank Transfer', ezcashRow: '🟡 Ez Cash', binanceRow: '🟠 Binance (USDT)',
+    usdtLine: (usdt, total) => `💱 *Rate: 1 USDT = LKR ${CONFIG.USDT_RATE_LKR}*\n💵 Amount to pay: *${usdt} USDT*  (= LKR ${total})`,
+    methodName: (m) => m === 'bank' ? 'Bank Transfer' : m === 'ezcash' ? 'Ez Cash' : m === 'binance' ? 'Binance (USDT)' : '-',
+    // 🧾 slip verify replies (2026-12-07)
+    slipVerified: (amt, total, id) => `✅ *Slip verified!*\n${DIV}\n💰 Amount paid: *LKR ${amt}*\n🧾 Order ID: *${id}*\n💰 Order Total: LKR ${total}\n📨 Your order was sent to the seller — they will confirm shortly.`,
+    slipLess: (amt, total, diff) => `⚠️ *The slip amount is less!*\n${DIV}\n💰 Slip shows: *LKR ${amt}*\n💰 Order Total: LKR ${total}\n❗ Short by: *LKR ${diff}*\n📝 Please pay the remaining LKR ${diff} and send that slip here too.`,
+    slipMismatch: (chosen, found) => `⚠️ *Wrong payment method!*\n${DIV}\nYou chose: *${chosen}*\nBut the slip shows: *${found}*\n📝 Please pay with the correct method and send the slip again.`,
+    slipManual: '✅ Payment received, it has been sent for verification',
+    slipPdfManual: '✅ Payment received, it has been sent for verification',
+    askProof: 'Thank you! Please send the payment slip as a *photo* or a *PDF* here:',
+    slipOnlyAsk: '⚠️ To confirm payment, please send the slip as a *photo* or a *PDF*. A text message cannot be accepted as payment proof.',
     orderDone: (total) => `✅ *Order Received! Thank you!*\n${DIV}\n📨 Your order and payment details were sent to the seller.\n💰 *Total: LKR ${total}*\n⚠️ ${NOTICE.en}\n📞 The seller will confirm shortly.`,
     searchAsk: 'Send the product name to search (e.g. netflix):',
     noResults: '😔 Nothing found. Try another name, or send *menu*.',
@@ -618,12 +780,86 @@ async function trySendListMessage(sock, jid, s, { text, buttonText, sections, fa
   } catch (e) { console.error('list message fail, text fallback:', e.message); return false; }
 }
 
+// ---------- WhatsApp Poll menu (Dimuth's solution #1, 2026-12-06) ----------
+// Polls render tappable on phone + PC without the official API (unlike buttons/lists,
+// which Meta blocks for unofficial bots on many phones). Sent AFTER the numbered
+// TEXT menu (TEXT FIRST) as a tappable bonus for menus with 2..12 options.
+// Customer tap → pollUpdateMessage → decrypted in handlePollVote → same route()
+// as typing the number. Poll creation messages are kept in pollMenus (messageSecret
+// is needed to decrypt votes; Baileys rc14 does not decrypt them automatically).
+const POLL_MAX_OPTIONS = 12; // WhatsApp poll limit
+// Sanitize a poll option value: collapse whitespace, trim, cap at 100 chars
+// (WhatsApp poll option limit). Empty values make clients drop the whole poll.
+function sanitizePollValue(v) {
+  return trunc(String(v || '').replace(/\s+/g, ' ').trim(), 100);
+}
+async function sendPollMenu(sock, jid, s, options) {
+  const x = t(s);
+  if (!options || options.length < 2 || options.length > POLL_MAX_OPTIONS) {
+    console.log(`[POLL] skipped for ${jid}: options=${options ? options.length : 0} (need 2..${POLL_MAX_OPTIONS}) — text menu only`);
+    return false;
+  }
+  // WhatsApp poll option names must be unique (votes are matched by name hash) — dedupe.
+  const seen = new Map();
+  const opts = options.map((o, i) => {
+    let label = sanitizePollValue(`${i + 1}. ${o.label}`);
+    const n = (seen.get(label) || 0) + 1; seen.set(label, n);
+    if (n > 1) label = sanitizePollValue(`${label} (${n})`);
+    return { id: o.id, label };
+  }).filter((o) => o.label.length > 0);
+  if (opts.length < 2) {
+    console.log(`[POLL] skipped for ${jid}: only ${opts.length} non-empty option(s) after sanitize — text menu only`);
+    return false;
+  }
+  const pollName = trunc(String(x.pollTitle || 'Tap your choice').replace(/\s+/g, ' ').trim(), 255) || 'Tap your choice';
+  console.log(`[POLL] sending to ${jid}: "${pollName}" options=${opts.length} [${opts.map((o) => o.label).join(' | ')}]`);
+  let r;
+  try {
+    r = await sock.sendMessage(jid, {
+      poll: { name: pollName, values: opts.map((o) => o.label), selectableCount: 1 },
+    });
+  } catch (e) {
+    console.error(`[POLL] ❌ send FAILED to ${jid}: ${e.message}`);
+    return false;
+  }
+  if (r && r.key && r.key.id && r.message) {
+    console.log(`[POLL] ✅ sent to ${jid} id=${r.key.id}`);
+    cacheMessage(r); // so Baileys getMessage can decrypt votes right away
+    const key = cacheKey(r.key);
+    pollMenus.set(key, { key, jid, options: opts, creationMsg: r.message, createdAt: Date.now(), lastVote: {} });
+    prunePollMenus();
+    saveData();
+  } else {
+    console.error(`[POLL] ❌ send returned no message/key for ${jid} (r=${JSON.stringify(r && r.key || null)})`);
+    return false;
+  }
+  return true;
+}
+
+// Tappable bonus AFTER the TEXT menu: Poll when USE_POLLS (phone + PC), else the
+// legacy Options list when USE_LISTS. The text menu is already sent either way,
+// so any failure here is ignored — the customer can always type the number/word.
+async function sendBonusMenu(sock, jid, s, options, listArgs) {
+  if (CONFIG.USE_POLLS) {
+    try {
+      const ok = await sendPollMenu(sock, jid, s, options);
+      if (!ok) console.log(`[POLL] not sent to ${jid} (see [POLL] log above) — text menu already sent`);
+    } catch (e) { console.error('[POLL] ❌ poll menu fail (text menu already sent):', e.message); }
+    return;
+  }
+  if (CONFIG.USE_LISTS && listArgs) {
+    try { await trySendListMessage(sock, jid, s, listArgs); }
+    catch (e) { /* text menu already sent — ignore list failure */ }
+  }
+}
+
 // sections: [{title, rows:[{id, title, description}]}] — sent as single_select list
-// TEXT FIRST, LIST SECOND (2026-12-06 phone test): the legacy listMessage rendered on
-// WhatsApp Web but NOT on Dimuth's Android phone. So the numbered TEXT menu ALWAYS goes
-// first (visible on every client), then the Options list follows as a bonus — now as
-// native-flow single_select first (phone), legacy listMessage second (Web).
+// TEXT FIRST, BONUS SECOND (2026-12-06 phone tests): buttons/lists did not render on
+// Dimuth's Android phone, so the numbered TEXT menu ALWAYS goes first (visible on
+// every client), then a tappable bonus follows — now a WhatsApp Poll (phone + PC),
+// previously the Options list (Web only). Big lists (>12) stay numbered TEXT only.
 async function sendList(sock, jid, s, { text, buttonText, sections, fallbackText, withLogo }) {
+  const x = t(s);
   // Logo + menu in ONE message (Dimuth 2026-12-06): first menu of a session goes
   // as logo image with the full menu text as caption — no separate logo message.
   let sent = false;
@@ -632,28 +868,61 @@ async function sendList(sock, jid, s, { text, buttonText, sections, fallbackText
     sent = await sendLogo(sock, jid, fallbackText || text);
   }
   if (!sent) await sendText(sock, jid, fallbackText || text);
-  if (CONFIG.USE_LISTS) {
-    try { await trySendListMessage(sock, jid, s, { text, buttonText, sections, fallbackText }); }
-    catch (e) { /* text menu already sent — ignore list failure */ }
-  }
+  const rows = sections.flatMap((sec) => sec.rows || []);
+  const opts = rows.map((r) => ({ id: r.id, label: listRowTitle(x, r) }));
+  await sendBonusMenu(sock, jid, s, opts, { text, buttonText, sections, fallbackText });
 }
 
-// buttons: [{id, label}] max 3 quick-reply buttons
-// TEXT FIRST, LIST SECOND: numbered text menu always first, then quick-reply buttons
-// as rows behind an "Options" list button (bonus for clients that render lists).
-async function sendButtons(sock, jid, s, { text, buttons, fallbackText, withLogo }) {
-  const x = t(s);
-  // Logo + menu in ONE message (Dimuth 2026-12-06): see sendList.
-  let sent = false;
-  if (withLogo && !s.logoSent) {
-    s.logoSent = true;
-    sent = await sendLogo(sock, jid, fallbackText || text);
+// 🔘 Safe gifted-btns wrapper (2026-12-13): ONE message — body text එකේ numbered
+// options ටිකම තියෙනවා (buttons පේන්නේ නැති phone එකක අංකය type කරන්න පුළුවන්),
+// ඊට අමතරව උපරිම buttons 3ක්. gifted-btns fail වුණොත් / package එක නැත්තම්
+// plain numbered TEXT එකම යනවා — customer කවදාවත් හිර වෙන්නේ නැහැ, duplicate
+// දෙවෙනි message එකකුත් නැහැ.
+async function sendBtnMenu(sock, jid, text, buttons, opts) {
+  const btns = (buttons || []).slice(0, 3).filter((b) => b && b.id && b.label);
+  if (CONFIG.USE_BUTTONS && giftedSendButtons && btns.length) {
+    try {
+      const payload = {
+        text,
+        footer: CONFIG.BUSINESS_NAME,
+        buttons: btns.map((b) => ({ id: b.id, text: trunc(b.label, 20) })),
+      };
+      if (opts && opts.withLogo) payload.image = { buffer: Buffer.from(LOGO_B64, 'base64') };
+      await giftedSendButtons(sock, jid, payload);
+      return true;
+    } catch (e) {
+      console.error('gifted buttons fail, text fallback:', e.message);
+    }
   }
-  if (!sent) await sendText(sock, jid, fallbackText || text);
-  if (CONFIG.USE_LISTS) {
+  return false;
+}
+
+// buttons: [{id, label}] — first 3 become tappable buttons (WhatsApp limit),
+// the rest stay as numbered text options in the body (same listMap numbers).
+async function sendButtons(sock, jid, s, { text, buttons, fallbackText, withLogo }) {
+  const body = fallbackText || text;
+  const wantLogo = !!(withLogo && !s.logoSent);
+  if (wantLogo) s.logoSent = true;
+  // Long bodies (item details with full description) exceed the interactive
+  // message body limit — send the full numbered text first, then a short
+  // buttons-only prompt. If buttons fail, the numbered text already arrived.
+  if (body.length > 1000) {
+    await sendText(sock, jid, body);
+    await sendBtnMenu(sock, jid, '👇 *තෝරන්න / Choose:*', buttons, {});
+    return;
+  }
+  // One message: logo (first contact) + numbered body + buttons, via gifted-btns.
+  if (await sendBtnMenu(sock, jid, body, buttons, { withLogo: wantLogo })) return;
+  // Fallback: previous behaviour — logo image with caption, else plain text.
+  let sent = false;
+  if (wantLogo) sent = await sendLogo(sock, jid, body);
+  if (!sent) await sendText(sock, jid, body);
+  // Poll/list bonus only when explicitly enabled (both off by default).
+  if (CONFIG.USE_POLLS || CONFIG.USE_LISTS) {
+    const x = t(s);
+    const opts = buttons.map((b) => ({ id: b.id, label: listRowTitle(x, { id: b.id, title: b.label }) }));
     const sections = [{ title: 'Menu', rows: buttons.map((b) => ({ id: b.id, title: b.label, description: '' })) }];
-    try { await trySendListMessage(sock, jid, s, { text, buttonText: x.selectBtn, sections, fallbackText }); }
-    catch (e) { /* text menu already sent — ignore list failure */ }
+    await sendBonusMenu(sock, jid, s, opts, { text, buttonText: x.selectBtn, sections, fallbackText: body });
   }
 }
 
@@ -910,36 +1179,167 @@ async function showConfirm(sock, jid, s) {
 
 async function showPayment(sock, jid, s, senderNumber) {
   const x = t(s);
-  s.step = 'payment';
   const o = s.order;
-  const rec = createOrderRecord(s, senderNumber || jid.split('@')[0], 'bot');
-  const lines = o.lines.map((l) => `• ${l.name} — LKR ${fmt(l.price)}`).join('\n');
-  const msg = withWebsite(`${x.summaryTitle}\n${DIV}\n${rec ? x.orderIdLine(rec.id) + '\n' : ''}👤 ${o.name}\n📦 *Items:*\n${lines}\n💰 *${x.total}: LKR ${fmt(o.total)}*\n⚠️ ${s.lang === 'si' ? NOTICE.si : NOTICE.en}\n${DIV}\n${CONFIG.PAYMENT_DETAILS}\n${DIV}\n${x.payNow}`);
+  createOrderRecord(s, senderNumber || jid.split('@')[0], 'bot');
+  s.step = 'payMethod';
+  return showPayMethod(sock, jid, s);
+}
+
+// ---------- 💳 payment method choice (2026-12-07) ----------
+// Step 1: customer picks Bank Transfer / Ez Cash / Binance — only the CHOSEN
+// method's details are shown (not all methods at once).
+// Binance: fixed rate CONFIG.USDT_RATE_LKR (LKR 400) — USDT amount = total / 400.
+async function showPayMethod(sock, jid, s, brief) {
+  const x = t(s);
+  const o = s.order || { lines: [], total: 0 };
+  s.step = 'payMethod';
+  const buttons = [
+    { id: 'paymethod:bank', label: x.bankRow },
+    { id: 'paymethod:ezcash', label: x.ezcashRow },
+    { id: 'paymethod:binance', label: x.binanceRow },
+    { id: 'back', label: x.back }, { id: 'menu', label: x.menu }, { id: 'bot:off', label: x.botOff },
+  ];
+  s.listMap = buttons.map((b) => b.id);
+  let msg;
+  if (brief) {
+    msg = withWebsite(`${x.payMethodTitle}`);
+  } else {
+    const lines = (o.lines || []).map((l) => `• ${l.name} — LKR ${fmt(l.price)}`).join('\n');
+    const nameLine = o.name && o.name !== '(website order)' ? `👤 ${o.name}\n` : '';
+    msg = withWebsite(`${x.summaryTitle}\n${DIV}\n${o.id ? x.orderIdLine(o.id) + '\n' : ''}${nameLine}📦 *Items:*\n${lines}\n💰 *${x.total}: LKR ${fmt(o.total)}*\n⚠️ ${s.lang === 'si' ? NOTICE.si : NOTICE.en}\n${DIV}\n${x.payMethodTitle}`);
+  }
+  const fallback = msg + '\n\n' + buttons.map((b, i) => `${i + 1}. ${b.label}`).join('\n') + '\n' + x.typeNumber;
+  // TEXT FIRST (2026-12-13): the numbered choice goes as a PLAIN text message
+  // first, so it is visible on every phone even if the gifted-btns interactive
+  // message does not render (that made the choice "not appear" for Dimuth).
+  // Buttons follow as a tappable bonus only; typing 1/2/3 or bank/ez cash/
+  // binance always works via listMap + word navigation.
+  console.log(`💳 [PAYMETHOD] shown to ${jid} order=${o.id || '-'} total=LKR ${fmt(o.total)} buttons=${CONFIG.USE_BUTTONS && giftedSendButtons ? 'gifted-btns bonus' : 'text only'} build=payment-fix-2026-12-13`);
+  await sendText(sock, jid, fallback);
+  await sendBtnMenu(sock, jid, x.payMethodTitle, buttons, {});
+}
+
+// Step 2: show ONLY the chosen method's details (+ USDT amount for Binance).
+async function showMethodDetails(sock, jid, s, method) {
+  const x = t(s);
+  const o = s.order;
+  s.payMethod = method;
+  const rec = o.id ? getOrder(o.id) : null;
+  if (rec) { rec.payMethod = method; saveOrders(); }
+  s.step = 'payment';
+  const total = o.total || 0;
+  const usdt = (total / CONFIG.USDT_RATE_LKR).toFixed(2);
+  const details = method === 'bank' ? CONFIG.PAYMENT_BANK
+    : method === 'ezcash' ? CONFIG.PAYMENT_EZCASH
+    : CONFIG.PAYMENT_BINANCE + `\n${DIV}\n${x.usdtLine(usdt, fmt(total))}`;
+  const msg = withWebsite(`${x.summaryTitle}\n${DIV}\n${o.id ? x.orderIdLine(o.id) + '\n' : ''}💰 *${x.total}: LKR ${fmt(total)}*\n${DIV}\n${details}\n${DIV}\n${x.payNow}`);
   const buttons = [{ id: 'paid', label: x.paid }, { id: 'contactseller', label: x.contactSeller }, { id: 'menu', label: x.menu }, { id: 'bot:off', label: x.botOff }];
   s.listMap = buttons.map((b) => b.id);
   const fallback = msg + '\n\n' + buttons.map((b, i) => `${i + 1}. ${b.label}`).join('\n') + '\n' + x.typeNumber;
   await sendButtons(sock, jid, s, { text: msg, buttons, fallbackText: fallback });
 }
 
-async function finishOrder(sock, jid, s, senderNumber, proofText, rawMsg) {
+// ---------- 🧾 slip verification (2026-12-07) ----------
+// Photo slips: AI vision (if AI key set) extracts amount + method and compares
+// with the order total. PDF slips: no AI vision — forwarded to owner for manual check.
+// No AI key: slip forwarded to owner, customer told team will check; owner marks .paid.
+function slipMethodLabel(m, lang) {
+  const map = { bank: 'Bank Transfer', ezcash: 'Ez Cash', binance: 'Binance (USDT)', other: lang === 'si' ? 'වෙන method එකක්' : 'another method' };
+  return map[m] || m || '-';
+}
+async function extractSlipDetails(buf) {
+  const isPng = buf && buf.length > 1 && buf[0] === 0x89 && buf[1] === 0x50;
+  const b64 = Buffer.from(buf).toString('base64');
+  const res = await fetch(CONFIG.AI_BASE_URL + '/chat/completions', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + CONFIG.AI_API_KEY },
+    body: JSON.stringify({
+      model: CONFIG.AI_MODEL,
+      messages: [
+        { role: 'system', content: 'You read a payment slip screenshot. Reply with ONLY a JSON object, no other text: {"amount": number or null, "currency": "LKR" or "USDT" or null, "method": "bank" or "ezcash" or "binance" or "other" or null, "bankName": string or null, "date": string or null, "reference": string or null, "readable": true or false}. amount = the main amount paid. method: "bank" for a bank transfer slip (BOC, Peoples Bank, etc.), "ezcash" for Ez Cash, "binance" for Binance/USDT/crypto. readable=false if you cannot read the amount.' },
+        { role: 'user', content: [{ type: 'text', text: 'Read this payment slip and extract the details as JSON.' }, { type: 'image_url', image_url: { url: `data:${isPng ? 'image/png' : 'image/jpeg'};base64,${b64}` } }] },
+      ],
+      max_tokens: 400,
+    }),
+  });
+  if (!res.ok) throw new Error('AI vision ' + res.status);
+  const data = await res.json();
+  const content = (data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content) || '';
+  const m = content.match(/\{[\s\S]*\}/);
+  if (!m) return null;
+  const obj = JSON.parse(m[0]);
+  if (obj.amount != null) obj.amount = Number(obj.amount);
+  return obj;
+}
+async function verifySlip(sock, jid, s, senderNumber, incoming) {
+  const x = t(s);
+  const o = s.order || {};
+  const total = o.total || 0;
+  const rec = o.id ? getOrder(o.id) : null;
+  const isPdf = !!incoming.hasDocument && (/pdf/i.test(incoming.documentMime || '') || /\.pdf$/i.test(incoming.documentName || ''));
+  const method = s.payMethod || (rec && rec.payMethod) || '';
+  const methodLabel = x.methodName(method);
+  let buf = null;
+  try { buf = await downloadMediaMessage(incoming.rawMsg, 'buffer', {}); } catch (e) { console.error('slip download fail', e.message); }
+  if (rec) { rec.hasSlip = true; rec.slipType = isPdf ? 'pdf' : 'photo'; rec.slipAt = new Date().toISOString(); rec.slipStatus = 'manual'; saveOrders(); }
+  // Forward the slip to owner as-is (photo or PDF) with order header.
+  await notifyTeam(sock, `🧾 *PAYMENT SLIP ${rec ? rec.id : ''} — ${CONFIG.BOT_NAME}*\n📱 Customer: ${senderNumber}\n📦 Order: ${(o.lines || []).map((l) => l.name).join(', ')}\n💰 Total: LKR ${fmt(total)}\n💳 Method chosen: ${methodLabel}\n🧾 Slip: ${isPdf ? 'PDF' : 'photo'} (below)`);
+  await forwardToTeam(sock, incoming.rawMsg);
+  // PDF: AI vision can't read PDFs — manual check by owner (stays in paymentProof).
+  if (isPdf) return sendText(sock, jid, withWebsite(x.slipPdfManual));
+  // No AI key: manual check by owner (stays in paymentProof; owner marks .paid).
+  if (!CONFIG.AI_API_KEY) return sendText(sock, jid, withWebsite(x.slipManual));
+  if (!buf) return sendText(sock, jid, withWebsite(x.slipManual));
+  let slip = null;
+  try { slip = await extractSlipDetails(buf); } catch (e) { console.error('slip AI fail', e.message); }
+  if (!slip || !slip.readable || slip.amount == null || isNaN(slip.amount)) {
+    return sendText(sock, jid, withWebsite(x.slipManual));
+  }
+  const paidLkr = slip.currency === 'USDT' ? slip.amount * CONFIG.USDT_RATE_LKR : slip.amount;
+  const slipMethod = slip.method || null;
+  if (rec) { rec.verifiedAmount = Math.round(paidLkr); rec.verifiedMethod = slipMethod || ''; saveOrders(); }
+  // Method mismatch (e.g. chose Binance but slip is a bank transfer).
+  if (method && slipMethod && slipMethod !== 'other' && slipMethod !== method) {
+    if (rec) { rec.slipStatus = 'mismatch'; saveOrders(); }
+    await notifyTeam(sock, `⚠️ *Slip method mismatch ${rec ? rec.id : ''}*\nCustomer තෝරලා තියෙන්නේ: ${methodLabel}\nSlip එකේ තියෙන්නේ: ${slipMethodLabel(slipMethod, s.lang)}\n💰 Paid: LKR ${fmt(Math.round(paidLkr))} / Total: LKR ${fmt(total)}`);
+    return sendText(sock, jid, withWebsite(x.slipMismatch(methodLabel, slipMethodLabel(slipMethod, s.lang))));
+  }
+  // Amount matches (or more) → verified: mark Paid + auto-deliver as before.
+  if (paidLkr + 1 >= total) {
+    if (rec) { rec.slipStatus = 'verified'; saveOrders(); }
+    await notifyTeam(sock, `✅ *Slip VERIFIED ${rec ? rec.id : ''}*\n💰 Paid: LKR ${fmt(Math.round(paidLkr))} / Total: LKR ${fmt(total)}\n💳 Method: ${slipMethod ? slipMethodLabel(slipMethod, s.lang) : methodLabel}`);
+    const verifiedMsg = x.slipVerified(fmt(Math.round(paidLkr)), fmt(total), rec ? rec.id : '') + (rec ? `\n${x.orderIdLine(rec.id)}` : '');
+    return finishOrder(sock, jid, s, senderNumber, `Slip verified: LKR ${fmt(Math.round(paidLkr))} (order LKR ${fmt(total)})`, incoming.rawMsg, { skipDone: true, verifiedMsg });
+  }
+  // Less than total → tell customer the shortfall; stay in paymentProof.
+  const diff = Math.round(total - paidLkr);
+  if (rec) { rec.slipStatus = 'shortfall'; saveOrders(); }
+  await notifyTeam(sock, `⚠️ *Slip SHORTFALL ${rec ? rec.id : ''}*\n💰 Paid: LKR ${fmt(Math.round(paidLkr))} / Total: LKR ${fmt(total)} — අඩු LKR ${fmt(diff)}`);
+  return sendText(sock, jid, withWebsite(x.slipLess(fmt(Math.round(paidLkr)), fmt(total), fmt(diff))));
+}
+
+async function finishOrder(sock, jid, s, senderNumber, proofText, rawMsg, opts) {
   const x = t(s);
   const o = s.order;
   const lines = o.lines.map((l) => `• ${l.name} — LKR ${fmt(l.price)}`).join('\n');
   const rec = createOrderRecord(s, senderNumber, o.source || 'bot');
-  if (rec) { // store payment proof info for the dashboard (image itself is forwarded to owner WhatsApp)
+  if (rec) { // store payment proof info for the dashboard (slip itself is forwarded to owner WhatsApp)
     rec.proofText = proofText || '';
-    rec.hasProofImage = !!(rawMsg && rawMsg.message && rawMsg.message.imageMessage);
+    rec.hasProofImage = !!(rawMsg && rawMsg.message && (rawMsg.message.imageMessage || rawMsg.message.documentMessage));
     rec.proofAt = new Date().toISOString();
+    if (s.payMethod) rec.payMethod = s.payMethod;
     saveOrders();
   }
-  const ownerMsg = `🛒 *NEW ORDER ${rec ? rec.id : ''} — ${CONFIG.BOT_NAME}*\n👤 Name: ${o.name}\n📱 Customer: ${senderNumber}\n📦 Items:\n${lines}\n💰 Total: LKR ${fmt(o.total)}\n📝 Details: ${o.details}\n💳 Payment: customer says PAID\n🧾 Proof: ${proofText || '(screenshot below)'}\n⚠️ ${NOTICE.en}\nStatus mark කරන්න: .paid ${rec ? rec.id : ''} | .processing ${rec ? rec.id : ''} | .delivered ${rec ? rec.id : ''}`;
+  const ownerMsg = `🛒 *NEW ORDER ${rec ? rec.id : ''} — ${CONFIG.BOT_NAME}*\n👤 Name: ${o.name}\n📱 Customer: ${senderNumber}\n📦 Items:\n${lines}\n💰 Total: LKR ${fmt(o.total)}\n📝 Details: ${o.details}\n💳 Payment: customer says PAID${s.payMethod ? ' (' + x.methodName(s.payMethod) + ')' : ''}\n🧾 Proof: ${proofText || '(screenshot below)'}\n⚠️ ${NOTICE.en}\nStatus mark කරන්න: .paid ${rec ? rec.id : ''} | .processing ${rec ? rec.id : ''} | .delivered ${rec ? rec.id : ''}`;
   await notifyTeam(sock, ownerMsg);
-  if (rawMsg && rawMsg.message && rawMsg.message.imageMessage) await forwardToTeam(sock, rawMsg);
+  if (rawMsg && rawMsg.message && (rawMsg.message.imageMessage || rawMsg.message.documentMessage)) await forwardToTeam(sock, rawMsg);
   orderCount++;
   if (rec) await setOrderStatus(sock, rec, 'Paid', false);
   const oid = rec ? rec.id : '';
-  s.step = 'main'; s.order = null; s.selected = []; s.cart = [];
-  await sendText(sock, jid, withWebsite(x.orderDone(fmt(o.total)) + (oid ? `\n${x.orderIdLine(oid)}` : '')));
+  s.step = 'main'; s.order = null; s.selected = []; s.cart = []; s.payMethod = null;
+  // Verified slip: the verify message already told the customer; don't repeat orderDone.
+  const doneMsg = (opts && opts.verifiedMsg) ? opts.verifiedMsg : (x.orderDone(fmt(o.total)) + (oid ? `\n${x.orderIdLine(oid)}` : ''));
+  await sendText(sock, jid, withWebsite(doneMsg));
   return showMainMenu(sock, jid, s);
 }
 
@@ -977,6 +1377,7 @@ async function route(sock, jid, s, id, senderNumber) {
   const x = t(s);
   if (!id) return s.langChosen ? showMainMenu(sock, jid, s) : showLanguageChoice(sock, jid, s);
   if (id === 'bot:off') return doPause(sock, jid, s); // ⏸️ numbered/list "Bot off කරන්න" option
+  if (id.startsWith('polltest:')) return sendText(sock, jid, '✅ Poll tap received! Poll එක වැඩ කරනවා.'); // .polltest tap
   if (id === 'menu') { s.cart = []; return s.langChosen ? showMainMenu(sock, jid, s) : showLanguageChoice(sock, jid, s); }
   if (id === 'lang:si' || id === 'lang:en') {
     s.lang = id === 'lang:en' ? 'en' : 'si'; s.langChosen = true;
@@ -1052,6 +1453,11 @@ async function route(sock, jid, s, id, senderNumber) {
     s.order = { lines: s.selected, total };
     s.step = 'orderName';
     return sendText(sock, jid, x.askName);
+  }
+  if (id.startsWith('paymethod:')) {
+    const m = id.slice(10);
+    if (['bank', 'ezcash', 'binance'].includes(m)) return showMethodDetails(sock, jid, s, m);
+    return sendText(sock, jid, x.invalid);
   }
   if (id === 'paid') {
     s.step = 'paymentProof';
@@ -1145,6 +1551,9 @@ function labelsForId(s, id) {
     'order': ['order', 'buy', 'ගන්න', 'ඕඩර්', 'order කරන්න'],
     'back': ['back', 'ආපහු', 'පස්සට'],
     'menu': ['menu', 'මෙනු'],
+    'paymethod:bank': ['bank', 'bank transfer', 'බැංකු', 'bank එක', 'bank transfer එක'],
+    'paymethod:ezcash': ['ez cash', 'ezcash', 'ez', 'ez cash එක'],
+    'paymethod:binance': ['binance', 'usdt', 'crypto', 'binance එක'],
     'paid': ['paid', 'ගෙව්වා', 'ගෙවලා'],
     'contactseller': ['contact', 'seller', 'contact seller', 'කතා කරන්න'],
     'pkgdone': ['done', 'ඉවරයි', 'හරි'],
@@ -1254,7 +1663,8 @@ async function reshowCurrent(sock, jid, s, senderNumber) {
       break;
     }
     case 'confirm': return showConfirm(sock, jid, s);
-    case 'payment': return showPayment(sock, jid, s, senderNumber); // createOrderRecord dedupes via o.id
+    case 'payMethod': return showPayMethod(sock, jid, s);
+    case 'payment': return s.payMethod ? showMethodDetails(sock, jid, s, s.payMethod) : showPayment(sock, jid, s, senderNumber); // createOrderRecord dedupes via o.id
   }
   return s.langChosen ? showMainMenu(sock, jid, s) : showLanguageChoice(sock, jid, s);
 }
@@ -1269,17 +1679,17 @@ async function handleWebsiteOrder(sock, jid, s, raw, senderNumber) {
   s.order = { lines: [{ name: summary, price: total }], total, name: '(website order)', details: raw, source: 'website' };
   const rec = createOrderRecord(s, senderNumber, 'website');
   s.langChosen = true; // website orders skip language/intent choice entirely
-  s.step = 'paymentProof';
-  // 1) thank the customer + payment details (SI + EN)
+  // 1) thank the customer (SI + EN) — payment details come AFTER they pick a method
   const reply =
     `🙏 *Order එක දැම්මට ස්තූතියි!* / *Thank you for your order!*\n${DIV}\n` +
     `📦 ${summary}\n💰 *Total එක: LKR ${fmt(total)}*\n⚠️ ${NOTICE.si}\n⚠️ ${NOTICE.en}\n${DIV}\n` +
-    `${CONFIG.PAYMENT_DETAILS}\n${DIV}\n` +
     (rec ? `🧾 Order ID: *${rec.id}*\n` : '') +
-    `📸 මුදල් ගෙවලා payment screenshot එක මෙතනටම එවන්න. / After paying, please send the payment screenshot here.`;
+    `👇 Payment කරන විදිහ තෝරන්න. / Please choose how to pay.`;
   await sendText(sock, jid, withWebsite(reply));
   // 2) forward the order to owner + team
-  await notifyTeam(sock, `🛒 *WEBSITE ORDER ${rec ? rec.id : ''} — ${CONFIG.BOT_NAME}*\n📱 Customer: ${senderNumber}\n📦 ${summary}\n💰 Total: LKR ${fmt(total)}\n📝 Full order text:\n${raw}\n\nCustomer ට payment details යැව්වා — screenshot එක ආවම මෙතනට forward කරනවා.`);
+  await notifyTeam(sock, `🛒 *WEBSITE ORDER ${rec ? rec.id : ''} — ${CONFIG.BOT_NAME}*\n📱 Customer: ${senderNumber}\n📦 ${summary}\n💰 Total: LKR ${fmt(total)}\n📝 Full order text:\n${raw}\n\nCustomer ට payment method තෝරන්න කිව්වා — slip එක ආවම මෙතනට forward කරනවා.`);
+  // 3) payment method choice (brief — summary already sent above)
+  return showPayMethod(sock, jid, s, true);
 }
 
 async function handleMessage(sock, jid, incoming, senderNumber) {
@@ -1294,6 +1704,25 @@ async function handleMessage(sock, jid, incoming, senderNumber) {
   // ---- owner commands ----
   if (senderNumber === CONFIG.OWNER_NUMBER && raw.startsWith('.')) {
     if (lower === '.ping') return sendText(sock, jid, '🏓 Pong! Shop Bot is running.');
+    if (lower === '.polltest') {
+      // Isolated poll test (Dimuth 2026-12-06): sends a bare 2-option poll and
+      // reports success/error right here + in the panel console ([POLLTEST] lines).
+      try {
+        const r = await sock.sendMessage(jid, { poll: { name: 'Test Poll', values: ['Option 1', 'Option 2'], selectableCount: 1 } });
+        const pid = r && r.key && r.key.id;
+        console.log(`[POLLTEST] ✅ sent to ${jid} id=${pid}`);
+        if (r && r.key && r.message) {
+          cacheMessage(r);
+          const key = cacheKey(r.key);
+          pollMenus.set(key, { key, jid, options: [{ id: 'polltest:1', label: 'Option 1' }, { id: 'polltest:2', label: 'Option 2' }], creationMsg: r.message, createdAt: Date.now(), lastVote: {} });
+          prunePollMenus(); saveData();
+        }
+        return sendText(sock, jid, `✅ Poll test sent! (id: ${pid})\nPoll එක පේනවා නම් Option එකක් tap කරලා බලන්න.\nපේන්නේ නැත්තම් panel console එකේ [POLL] / [POLLTEST] log lines බලන්න.`);
+      } catch (e) {
+        console.error(`[POLLTEST] ❌ FAILED to ${jid}: ${e.message}`);
+        return sendText(sock, jid, `❌ Poll test FAILED: ${e.message}\nPanel console එකේ [POLLTEST] log එක බලන්න.`);
+      }
+    }
     if (lower === '.status') {
       const up = Math.floor((Date.now() - startedAt) / 60000);
       return sendText(sock, jid, `🤖 ${CONFIG.BOT_NAME}\nUptime: ${up} min\nOrders this session: ${orderCount}\nProducts: ${PRODUCTS.length}\nPaused chats: ${Object.keys(pausedChats).length}`);
@@ -1355,7 +1784,7 @@ async function handleMessage(sock, jid, incoming, senderNumber) {
       await setOrderStatus(sock, rec, map[stMatch[1]]);
       return sendText(sock, jid, `✅ ${rec.id} → ${rec.status}`);
     }
-    return sendText(sock, jid, 'Owner commands: .ping | .status | .sold <item name> | .orders | .paid <id> | .processing <id> | .delivered <id> | .off <number> | .on <number> | .offlist | .pause <number> | .resume <number>');
+    return sendText(sock, jid, 'Owner commands: .ping | .polltest | .status | .sold <item name> | .orders | .paid <id> | .processing <id> | .delivered <id> | .off <number> | .on <number> | .offlist | .pause <number> | .resume <number>');
   }
 
   // ---- ⏸️ temporary pause (human takeover / customer "off" / owner .pause) ----
@@ -1377,16 +1806,26 @@ async function handleMessage(sock, jid, incoming, senderNumber) {
   // ---- button / list taps (interactive responses) ----
   if (incoming.buttonId) return route(sock, jid, s, incoming.buttonId, senderNumber);
 
-  // ---- voice notes ----
-  if (incoming.hasAudio) return handleVoice(sock, jid, s, incoming, senderNumber);
-
   // ---- website orders (text starts with "ORDER:") ----
   if (/^ORDER:/i.test(raw)) return handleWebsiteOrder(sock, jid, s, raw, senderNumber);
 
-  // ---- payment proof by image ----
-  if (s.step === 'paymentProof' && incoming.hasImage) {
-    return finishOrder(sock, jid, s, senderNumber, '(payment screenshot sent by customer)', incoming.rawMsg);
+  // ---- 💳 payment slip step (2026-12-13): ONLY a photo slip or PDF slip counts.
+  // Text / voice / sticker / other files must NOT complete the order and must
+  // NOT say payment received — ask for photo/PDF and stay in paymentProof.
+  // (Button taps were routed above, so menu/Bot off buttons still work;
+  // typed menu/off/back handled here too.)
+  if (s.step === 'paymentProof') {
+    const isPdfSlip = !!incoming.hasDocument && (/pdf/i.test(incoming.documentMime || '') || /\.pdf$/i.test(incoming.documentName || ''));
+    if (incoming.hasImage || isPdfSlip) return verifySlip(sock, jid, s, senderNumber, incoming);
+    if (['menu', 'මෙනු', 'hi', 'hello', 'start', '/start'].includes(lower)) { s.cart = []; s.selected = []; return showMainMenu(sock, jid, s); }
+    if (raw === '0' || ['back', 'ආපහු', 'පස්සට'].includes(lower)) {
+      return s.payMethod ? showMethodDetails(sock, jid, s, s.payMethod) : showPayMethod(sock, jid, s);
+    }
+    return sendText(sock, jid, withWebsite(x.slipOnlyAsk));
   }
+
+  // ---- voice notes ----
+  if (incoming.hasAudio) return handleVoice(sock, jid, s, incoming, senderNumber);
   // ---- report: image sent (with or without a caption) ----
   if (s.step === 'reportProblem' && incoming.hasImage) {
     s.report = s.report || {};
@@ -1445,9 +1884,6 @@ async function handleMessage(sock, jid, incoming, senderNumber) {
     s.order.details = raw;
     return showPayment(sock, jid, s, senderNumber);
   }
-  if (s.step === 'paymentProof') {
-    return finishOrder(sock, jid, s, senderNumber, raw, incoming.rawMsg);
-  }
   if (s.step === 'search') {
     const hits = searchCatalog(raw);
     if (!hits.length) return sendText(sock, jid, x.noResults);
@@ -1492,7 +1928,7 @@ async function handleMessage(sock, jid, incoming, senderNumber) {
   if (wordId) return route(sock, jid, s, wordId, senderNumber);
 
   // ---- unrecognized at a menu step → resend current menu (never go silent) ----
-  const MENU_STEPS = ['langChoice', 'intentChoice', 'main', 'list', 'packages', 'itemDetail', 'confirm', 'payment'];
+  const MENU_STEPS = ['langChoice', 'intentChoice', 'main', 'list', 'packages', 'itemDetail', 'confirm', 'payMethod', 'payment'];
   if (MENU_STEPS.includes(s.step) && !looksLikeQuestion(raw)) {
     const nu = s.step === 'langChoice'
       ? '🤔 තේරුණේ නැහැ / Didn\'t understand. අංකය හරි වචනය හරි එවන්න / Type the number or word:'
@@ -1603,7 +2039,8 @@ async function runSchedulers(sock) {
           now - new Date(rec.createdAt).getTime() > CONFIG.ABANDON_HOURS * 3600000) {
         rec.abandonReminded = true; saveOrders();
         const xx = T[rec.lang] || T.si;
-        await sock.sendMessage(rec.jid, { text: withWebsite(xx.abandonRemind(rec.id, fmt(rec.total)) + '\n\n' + CONFIG.PAYMENT_DETAILS) });
+        const remindDetails = rec.payMethod === 'bank' ? CONFIG.PAYMENT_BANK : rec.payMethod === 'ezcash' ? CONFIG.PAYMENT_EZCASH : rec.payMethod === 'binance' ? CONFIG.PAYMENT_BINANCE : '';
+        await sock.sendMessage(rec.jid, { text: withWebsite(xx.abandonRemind(rec.id, fmt(rec.total)) + (remindDetails ? '\n\n' + remindDetails : '')) });
       }
       if (CONFIG.RENEWAL_REMINDERS && rec.status === 'Delivered' && rec.expiryDate && !rec.renewalReminded) {
         const exp = new Date(rec.expiryDate).getTime();
@@ -1663,7 +2100,7 @@ function startDashboard() {
           try { qrDataUrl = await QRCodeLib.toDataURL(lastQrString, { margin: 2, width: 500 }); } catch (e) { /* status text fallback */ }
         }
         return sendJson(res, 200, {
-          connected: botConnected, botNumber: CONFIG.BOT_NUMBER, businessName: CONFIG.BUSINESS_NAME,
+          connected: botConnected, loggedOut: botLoggedOut, botNumber: CONFIG.BOT_NUMBER, businessName: CONFIG.BUSINESS_NAME,
           website: CONFIG.WEBSITE_URL, uptimeMin: Math.floor((Date.now() - startedAt) / 60000),
           ordersCount: ordersStore.orders.length, reportsCount: reportsStore.reports.length,
           qrDataUrl, qr: qrDataUrl, pairingCode: botConnected ? null : lastPairingCode,
@@ -1716,6 +2153,20 @@ function startDashboard() {
           ? 'WhatsApp connection එක තාම ready නැහැ — ටිකක් ඉඳලා ආපහු try කරන්න.'
           : 'Pairing code එක ගන්න බැරි වුණා: ' + msg;
         return sendJson(res, 400, { error: friendly });
+      }
+      if (url.pathname === '/api/session/delete' && req.method === 'POST') {
+        // Railway has no file browser, so Dimuth cannot delete the session folder
+        // himself after a logout ("Delete the session folder and pair again").
+        // Dashboard button deletes it here, then the process exits so Railway
+        // restarts the bot fresh → pairing QR/code shows again.
+        const sessionDir = path.resolve(__dirname, 'session');
+        if (sessionDir !== path.resolve(__dirname, 'session')) return sendJson(res, 400, { error: 'Invalid session path' });
+        try { if (globalSock) { try { await globalSock.logout(); } catch (_) {} } } catch (_) {}
+        try { fs.rmSync(sessionDir, { recursive: true, force: true }); } catch (e) { console.error('session delete failed:', e.message); }
+        console.log('🗑️ Session folder deleted from dashboard — restarting bot for re-pair...');
+        sendJson(res, 200, { ok: true, message: 'Session එක delete කළා. Bot එක restart වෙනවා — dashboard එක refresh කරලා Pair Code ගන්න.' });
+        setTimeout(() => process.exit(0), 800);
+        return;
       }
       if (url.pathname === '/api/orders') {
         return sendJson(res, 200, { orders: ordersStore.orders.slice().reverse() });
@@ -1789,11 +2240,68 @@ async function showResults(sock, jid, s, hits) {
 }
 
 // Extract text + button/list reply id + image flag from any incoming message shape
+// 📊 Route a decrypted poll vote exactly like the customer typed the option's number.
+async function routePollChoice(sock, jid, entry, votedName, voterKey, senderNumber) {
+  if (!entry || !votedName) return;
+  const opt = entry.options.find((o) => o.label === votedName);
+  if (!opt) return;
+  if (isIgnored(senderNumber)) return; // 🚫 silent numbers stay silent
+  if (isPaused(jid, senderNumber)) return; // ⏸️ silent while paused (customer types "start")
+  entry.lastVote = entry.lastVote || {};
+  if (entry.lastVote[voterKey] === opt.id) return; // same vote re-delivered — don't route twice
+  entry.lastVote[voterKey] = opt.id;
+  saveData();
+  const s = getSession(jid);
+  await route(sock, jid, s, opt.id, senderNumber);
+}
+
+// 📊 Poll vote arriving as pollUpdateMessage in messages.upsert. Baileys rc14 does
+// NOT decrypt votes automatically (that block is commented out in process-message),
+// so decrypt here with the poll creation message's messageSecret. Any failure is
+// ignored — the numbered TEXT menu sent before the poll always works.
+// Returns true if the message was a poll update (consumed).
+async function handlePollVote(sock, m) {
+  const content = normalizeMessageContent(m.message);
+  const pu = content && content.pollUpdateMessage;
+  if (!pu || !pu.pollCreationMessageKey || !pu.vote) return false;
+  const jid = m.key.remoteJid;
+  if (!jid || jid.endsWith('@g.us') || jid === 'status@broadcast') return true;
+  if (m.key.fromMe) return true; // owner's own taps — ignore
+  const creationKey = pu.pollCreationMessageKey;
+  const entry = pollMenus.get(cacheKey(creationKey)) || pollMenus.get(`${jid}_${creationKey.id}`);
+  const cached = getCachedMessage(creationKey);
+  const creationMsg = (entry && entry.creationMsg) || (cached && cached.message) || null;
+  const secret = creationMsg && creationMsg.messageContextInfo && creationMsg.messageContextInfo.messageSecret;
+  if (!secret) return true; // cannot decrypt — numbered text menu still works
+  const meId = jidNormalizedUser(sock.user && sock.user.id);
+  let voteMsg;
+  try {
+    voteMsg = decryptPollVote(pu.vote, {
+      pollCreatorJid: getKeyAuthor(creationKey, meId),
+      pollMsgId: creationKey.id,
+      pollEncKey: secret,
+      voterJid: getKeyAuthor(m.key, meId),
+    });
+  } catch (e) { console.error('poll vote decrypt fail:', e.message); return true; }
+  const agg = getAggregateVotesInPollMessage(
+    { message: creationMsg, pollUpdates: [{ pollUpdateMessageKey: m.key, vote: voteMsg }] }, meId);
+  const voted = agg.find((a) => a.voters && a.voters.length);
+  if (!voted) return true;
+  const senderNumber = (m.key.remoteJidAlt || jid).split('@')[0];
+  await routePollChoice(sock, jid, entry, voted.name, (voted.voters && voted.voters[0]) || senderNumber, senderNumber);
+  return true;
+}
+
 function parseIncoming(m) {
-  const msg = m.message || {};
+  // normalizeMessageContent unwraps viewOnce/ephemeral wrappers (old-bot method),
+  // so button taps inside a wrapper are still seen.
+  const msg = normalizeMessageContent(m.message) || m.message || {};
   let text = msg.conversation || (msg.extendedTextMessage && msg.extendedTextMessage.text) || '';
   let buttonId = '';
-  if (msg.buttonsResponseMessage) buttonId = msg.buttonsResponseMessage.selectedButtonId || '';
+  if (msg.buttonsResponseMessage) {
+    buttonId = msg.buttonsResponseMessage.selectedButtonId || '';
+    if (!text) text = msg.buttonsResponseMessage.selectedDisplayText || '';
+  }
   if (msg.templateButtonReplyMessage) buttonId = msg.templateButtonReplyMessage.selectedId || buttonId;
   if (msg.listResponseMessage && msg.listResponseMessage.singleSelectReply) {
     buttonId = msg.listResponseMessage.singleSelectReply.selectedRowId || buttonId;
@@ -1807,10 +2315,30 @@ function parseIncoming(m) {
     } catch (e) { /* ignore */ }
   }
   if (!text && msg.imageMessage && msg.imageMessage.caption) text = msg.imageMessage.caption;
-  return { text, buttonId, hasImage: !!msg.imageMessage, hasAudio: !!msg.audioMessage, rawMsg: m };
+  if (!text && msg.documentMessage && msg.documentMessage.caption) text = msg.documentMessage.caption;
+  return { text, buttonId, hasImage: !!msg.imageMessage, hasAudio: !!msg.audioMessage, hasSticker: !!msg.stickerMessage, rawMsg: m,
+    hasDocument: !!msg.documentMessage,
+    documentMime: msg.documentMessage ? (msg.documentMessage.mimetype || '') : '',
+    documentName: msg.documentMessage ? (msg.documentMessage.fileName || '') : '' };
 }
 
 async function startBot() {
+  if (startingBot) { console.log('⏳ startBot already running — skipping duplicate start'); return; }
+  startingBot = true;
+  try { return await startBotInner(); } finally { startingBot = false; }
+}
+async function startBotInner() {
+  // Build tag in the panel console — confirms the NEW zip is actually running
+  // (old builds showed old menus in Dimuth's 2026-12-06 tests).
+  console.log(`🤖 SHOP BOT BUILD: payment-fix-2026-12-13 (USE_BUTTONS=${CONFIG.USE_BUTTONS}, USE_POLLS=${CONFIG.USE_POLLS}, USE_LISTS=${CONFIG.USE_LISTS}, gifted-btns=${giftedSendButtons ? 'loaded' : 'MISSING — text only'})`);
+  // Close any previous socket first — two live sockets on one account fight
+  // each other (connectionReplaced loop) and both reply to messages.
+  if (globalSock) {
+    try { globalSock.ev.removeAllListeners(); } catch (e) {}
+    try { if (globalSock.ws) globalSock.ws.close(); } catch (e) {}
+    try { if (typeof globalSock.end === 'function') globalSock.end(undefined); } catch (e) {}
+    globalSock = null;
+  }
   const { state, saveCreds } = await useMultiFileAuthState(path.join(__dirname, 'session'));
   // Same version source + fallback as DIMUWA MINI BOT (fetchLatestWaWebVersion)
   const { version } = await fetchLatestWaWebVersion().catch(() => ({ version: [2, 3000, 1038544855] }));
@@ -1889,31 +2417,47 @@ async function startBot() {
     }
     if (qr && !CONFIG.PAIR_NUMBER) { console.log('\n📷 Scan this QR with the BOT number WhatsApp (Linked Devices):'); qrcode.generate(qr, { small: true }); }
     if (connection === 'open') {
-      botConnected = true; lastQrString = null; lastPairingCode = null; lastPairingCodeAt = null; lastPairingNumber = null;
+      botConnected = true; botLoggedOut = false; reconnectAttempts = 0; lastDisconnectAt = 0; lastQrString = null; lastPairingCode = null; lastPairingCodeAt = null; lastPairingNumber = null;
       const pairedNum = sock.user && sock.user.id ? normalizeNumber(sock.user.id.split(':')[0].split('@')[0]) : '';
       console.log(`✅ ${CONFIG.BOT_NAME} connected on ${pairedNum || CONFIG.BOT_NUMBER}`);
       if (pairedNum && pairedNum !== normalizeNumber(CONFIG.BOT_NUMBER)) {
         console.warn(`⚠️ WARNING: Paired WhatsApp number (${pairedNum}) != CONFIG.BOT_NUMBER (${normalizeNumber(CONFIG.BOT_NUMBER)}). Bot එක වැඩ කරන්නේ paired number එකේ — CONFIG එකේ BOT_NUMBER එක හරිද බලන්න.`);
       }
     }
-    if (connection === 'close') botConnected = false;
     if (connection === 'close') {
+      botConnected = false; lastDisconnectAt = Date.now();
       const code = lastDisconnect && lastDisconnect.error && lastDisconnect.error.output && lastDisconnect.error.output.statusCode;
-      if (code !== DisconnectReason.loggedOut) { console.log('🔄 Connection closed, reconnecting...'); setTimeout(startBot, 3000); }
-      else console.log('❌ Logged out. Delete the "session" folder and pair again.');
+      if (code === DisconnectReason.loggedOut || code === 401) {
+        botLoggedOut = true;
+        if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
+        console.log('❌ Logged out (401). Auto-reconnect නවත්වලා තියෙන්නේ — dashboard එකේ Session Delete කරලා ආයේ pair කරන්න. එකම number එකේ වෙන bot එකක් (MINI BOT / Meta agent) run වෙනවා නම් ඒකත් off කරන්න.');
+      } else if (code === DisconnectReason.connectionReplaced || code === 440) {
+        console.log('⚠️ Connection replaced (440) — එකම number එකේ වෙන session/bot එකක් connect වෙලා. Long backoff එකකින් reconnect කරනවා.');
+        reconnectAttempts = Math.max(reconnectAttempts, 5); // ~60s backoff, don't fight the other session
+        scheduleReconnect('connectionReplaced');
+      } else {
+        console.log(`🔄 Connection closed (code ${code || 'unknown'}).`);
+        scheduleReconnect('close-' + (code || 'unknown'));
+      }
     }
   });
 
   sock.ev.on('messages.upsert', async ({ messages, type }) => {
-    if (type !== 'notify') return;
+    // 'append' = history sync on reconnect — NEVER reply to those.
+    if (type !== 'notify') { if (messages && messages.length) console.log(`⏭️ Skipped ${messages.length} history-sync (${type}) message(s)`); return; }
+    let skippedOld = 0, skippedDup = 0;
     for (const m of messages) {
       try {
         if (!m.message) continue;
+        // Old message replay after reconnect/offline → skip (fresh = <2 min).
+        if (messageAgeSec(m) > 120) { skippedOld++; continue; }
+        if (isDuplicateMessage(m.key && m.key.id)) { skippedDup++; continue; }
         cacheMessage(m); // for getMessage (same as DIMUWA MINI BOT)
         const jid = m.key.remoteJid;
         if (!jid || jid.endsWith('@g.us') || jid === 'status@broadcast') continue;
+        if (await handlePollVote(sock, m)) continue; // 📊 poll tap → route like typed number
         const incoming = parseIncoming(m);
-        if (!incoming.text && !incoming.buttonId && !incoming.hasImage && !incoming.hasAudio) continue;
+        if (!incoming.text && !incoming.buttonId && !incoming.hasImage && !incoming.hasAudio && !incoming.hasDocument && !incoming.hasSticker) continue; // PDF slips / stickers must reach handleMessage
         if (m.key.fromMe) {
           // Same-number case (bot on owner's own number): owner commands typed from
           // his phone arrive as fromMe. Accept "." commands in ANY private chat
@@ -1948,7 +2492,31 @@ async function startBot() {
         await handleMessage(sock, jid, incoming, senderNumber);
       } catch (e) { console.error('message handler error:', e.message); }
     }
+    if (skippedOld || skippedDup) console.log(`⏭️ Skipped old=${skippedOld} duplicate=${skippedDup} message(s) — no replies sent for those`);
+  });
+
+  // 📊 Poll votes via messages.update — Baileys rc14 does not emit these (its vote
+  // decryption block is commented out; votes arrive via messages.upsert instead,
+  // handled in handlePollVote). Kept for safety if another version emits them.
+  sock.ev.on('messages.update', async (updates) => {
+    for (const { key, update } of updates || []) {
+      try {
+        if (!update || !update.pollUpdates || !key || !key.remoteJid) continue;
+        const jid = key.remoteJid;
+        if (jid.endsWith('@g.us') || jid === 'status@broadcast') continue;
+        const entry = pollMenus.get(cacheKey(key)) || pollMenus.get(`${jid}_${key.id}`);
+        const cached = getCachedMessage(key);
+        const creationMsg = (entry && entry.creationMsg) || (cached && cached.message) || null;
+        if (!creationMsg) continue;
+        const meId = jidNormalizedUser(sock.user && sock.user.id);
+        const agg = getAggregateVotesInPollMessage({ message: creationMsg, pollUpdates: update.pollUpdates }, meId);
+        const voted = agg.find((a) => a.voters && a.voters.length);
+        if (!voted) continue;
+        const senderNumber = jid.split('@')[0];
+        await routePollChoice(sock, jid, entry, voted.name, (voted.voters && voted.voters[0]) || senderNumber, senderNumber);
+      } catch (e) { console.error('poll update handler error:', e.message); }
+    }
   });
 }
 
-startBot().catch((e) => { console.error('Fatal:', e); process.exit(1); });
+startBot().catch((e) => { console.error('Start fail (will retry):', e && e.message ? e.message : e); lastDisconnectAt = Date.now(); scheduleReconnect('initial-start-fail'); });

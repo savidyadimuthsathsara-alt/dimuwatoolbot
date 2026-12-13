@@ -356,6 +356,10 @@
             <p class="pair-error hidden" id="pairError"></p>
           </div>
           <div class="pairing-box"><div id="qr" class="muted">Loading…</div></div>
+          <hr style="border:none;border-top:1px solid rgba(255,255,255,.12);margin:16px 0">
+          <p class="pair-note" style="margin-bottom:10px">Bot එක "Logged out" වුණා නම් (Railway එකේ session folder එකට යන්න බැහැ):</p>
+          <button class="btn danger" id="delSessionBtn" onclick="deleteSession()" style="width:100%;padding:14px">🗑️ Session Delete කරලා Re-pair කරන්න</button>
+          <p class="pair-error hidden" id="delSessionMsg" style="margin-top:10px"></p>
         </div>
         <div class="card">
           <h3>🤖 Bot Details</h3>
@@ -385,7 +389,7 @@
         </div>
         <div class="table-wrap">
           <table class="orders-table">
-            <thead><tr><th>Order ID</th><th>Date &amp; Time</th><th>Customer</th><th>Items</th><th>Details</th><th>Total</th><th>Payment Proof</th><th>Status</th><th>Paid / Delivered</th><th>Actions</th></tr></thead>
+            <thead><tr><th>Order ID</th><th>Date &amp; Time</th><th>Customer</th><th>Items</th><th>Details</th><th>Total</th><th>Payment / Slip</th><th>Status</th><th>Paid / Delivered</th><th>Actions</th></tr></thead>
             <tbody id="ordersBody"></tbody>
           </table>
         </div>
@@ -601,6 +605,32 @@ async function copyPairCode(){
     document.body.removeChild(ta);
   }
 }
+async function deleteSession(){
+  if (!confirm('⚠️ Session එක delete වෙලා bot එක restart වෙනවා. ආයේ pair කරන්න ඕන. දිගටම යන්නද?')) return;
+  const btn = $('delSessionBtn'); const msg = $('delSessionMsg');
+  btn.disabled = true; btn.innerHTML = '<span class="spinner"></span>Session එක delete කරනවා…';
+  msg.classList.add('hidden');
+  try {
+    const data = await api('/api/session/delete', { method: 'POST' });
+    if (data.ok) {
+      msg.textContent = '✅ Session එක delete කළා. Bot එක restart වෙනවා… විනාඩියකින් dashboard එක refresh කරලා Pair Code ගන්න.';
+      msg.style.color = '#4ade80'; msg.classList.remove('hidden');
+      toast('Session එක delete කළා — bot එක restart වෙනවා', 'success');
+      setTimeout(loadAll, 60000);
+    } else {
+      msg.textContent = '⚠️ ' + (data.error || 'Session එක delete කරන්න බැරි වුණා — ආපහු try කරන්න.');
+      msg.style.color = '#ff6478'; msg.classList.remove('hidden');
+      toast('Session එක delete කරන්න බැරි වුණා', 'error');
+    }
+  } catch(e) {
+    if (String(e.message) === '401') { logout(); return; }
+    msg.textContent = '⚠️ Bot එක run වෙලා නැහැ වගේ — panel එකේ bot එක start කරලා ආපහු try කරන්න.';
+    msg.style.color = '#ff6478'; msg.classList.remove('hidden');
+    toast('Bot එකට connect වෙන්න බැරි වුණා', 'error');
+  } finally {
+    btn.disabled = false; btn.innerHTML = '🗑️ Session Delete කරලා Re-pair කරන්න';
+  }
+}
 async function loadAll(){
   try {
     const [st, orders, reports, ignored, stock] = await Promise.all([
@@ -629,7 +659,9 @@ function renderOrders(){
   });
   $('ordersBody').innerHTML = list.map(o => {
     const items = (o.lines || []).map(l => esc(l.name) + ' — LKR ' + fmt(l.price)).join('<br>') || '-';
-    const proof = o.proofText ? esc(o.proofText) : (o.hasProofImage ? 'Screenshot (owner WhatsApp එකට forward වුණා)' : '-');
+    const methodLabel = o.payMethod ? ({bank:'Bank Transfer',ezcash:'Ez Cash',binance:'Binance (USDT)'}[o.payMethod] || esc(o.payMethod)) : '-';
+    const slipLabel = o.hasSlip ? ((o.slipType === 'pdf' ? '📄 PDF slip' : '🖼️ Photo slip') + (o.slipStatus ? ' · ' + esc(o.slipStatus) : '') + (o.verifiedAmount != null ? ' · LKR ' + fmt(o.verifiedAmount) : '')) : '-';
+    const proof = 'Method: ' + methodLabel + '<br>Slip: ' + slipLabel + (o.proofText ? '<br>' + esc(o.proofText) : '') + (o.hasProofImage ? '<br>Screenshot (owner WhatsApp එකට forward වුණා)' : '');
     const acts = ['Paid','Processing','Delivered'].map(s => '<button class="btn small ' + (s === 'Paid' ? 'primary' : s === 'Delivered' ? 'success' : 'warning') + '" ' + (o.status === s ? 'disabled' : '') + ' onclick="setStatus(\'' + esc(o.id) + '\',\'' + s + '\')">' + s + '</button>').join('');
     return '<tr>' +
       '<td data-label="Order ID"><div><b>' + esc(o.id) + '</b><br><span class="muted small">' + esc(o.source || 'bot') + '</span></div></td>' +
@@ -638,7 +670,7 @@ function renderOrders(){
       '<td data-label="Items"><div>' + items + '</div></td>' +
       '<td data-label="Details"><div class="small">' + esc(o.details || '-') + '</div></td>' +
       '<td data-label="Total"><div><b>LKR ' + fmt(o.total) + '</b></div></td>' +
-      '<td data-label="Payment Proof"><div class="small">' + proof + '</div></td>' +
+      '<td data-label="Payment / Slip"><div class="small">' + proof + '</div></td>' +
       '<td data-label="Status"><div>' + badge(o.status) + '</div></td>' +
       '<td data-label="Paid / Delivered"><div class="small">Paid: ' + fmtDate(o.paidAt) + '<br>Delivered: ' + fmtDate(o.deliveredAt) + (o.expiryDate ? '<br>Expiry: ' + fmtDate(o.expiryDate) : '') + '</div></td>' +
       '<td data-label="Actions" class="actions"><div>' + acts + '</div></td></tr>';
